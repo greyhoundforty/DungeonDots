@@ -29,15 +29,17 @@ struct MonsterSpec {
     var boss = false
     var weak = 0                // boss only: the treasure type that does 3x damage
     /// What a classic (dot-board) boss does every few moves to get in the way. Never punishing.
-    enum Attack { case stomp, goo }
+    enum Attack { case stomp, goo, swap, ghost }
     var attack = Attack.stomp
 
     static let all: [MonsterSpec] = [
         MonsterSpec(name: "Gloop", material: .jelly, tone: Tone(0x7fe07a, 0x3f9e4f, 0xe3ffd0), iris: UIColor(hex: 0x1f8a9e),
                     attack: .goo),
-        MonsterSpec(name: "Batty", wings: true, fangs: true, material: .fur, tone: Tone(0x9b7ff0, 0x5d43b5, 0xe6dcff), iris: UIColor(hex: 0xe0457b)),
+        MonsterSpec(name: "Batty", wings: true, fangs: true, material: .fur, tone: Tone(0x9b7ff0, 0x5d43b5, 0xe6dcff), iris: UIColor(hex: 0xe0457b),
+                    attack: .swap),
         MonsterSpec(name: "Rocky", shape: .rock, material: .stone, tone: Tone(0xb3a79c, 0x766a61, 0xefe7df), iris: UIColor(hex: 0xf08a20)),
-        MonsterSpec(name: "Boo", shape: .ghost, material: .spirit, tone: Tone(0xeef3ff, 0xaeb9df, 0xffffff), iris: UIColor(hex: 0x6c5ce7)),
+        MonsterSpec(name: "Boo", shape: .ghost, material: .spirit, tone: Tone(0xeef3ff, 0xaeb9df, 0xffffff), iris: UIColor(hex: 0x6c5ce7),
+                    attack: .ghost),
         MonsterSpec(name: "Cyclops", eyes: 1, horns: true, material: .plush, tone: Tone(0xff9cc4, 0xcf5a8c, 0xffe0ee), iris: UIColor(hex: 0x2f8cff)),
         MonsterSpec(name: "Dragon Pup", wings: true, horns: true, fangs: true, slit: true, material: .scales,
                     tone: Tone(0xff8a4c, 0xc74d1f, 0xffd9bd), iris: UIColor(hex: 0xf5b400)),
@@ -45,9 +47,24 @@ struct MonsterSpec {
 
     /// Which monster lives in room `room`. Every `bossEvery`th room is a crowned "King" boss.
     /// Boss rooms don't use up a normal monster, so normal ones still come in order.
+    /// Bosses alternate between two kinds (see `FlowPuzzle.isLightBoss`). The classic dot-board bosses each have
+    /// their own gentle attack, so they are the monsters whose attack suits them: slime goo, bat swaps, rock
+    /// rubble, ghost hiding. The light-puzzle bosses (which don't use the dot board) are the other two.
+    static let classicBossOrder = [0, 1, 2, 3]      // Gloop, Batty, Rocky, Boo (indexes into `all`)
+    static let lightBossOrder = [4, 5]              // Cyclops, Dragon Pup
+
+    /// The `all` index of the boss in a boss room (the room must be a multiple of `bossEvery`).
+    static func bossIndex(room: Int, bossEvery: Int) -> Int {
+        let n = room / bossEvery                    // 1 = first boss, 2 = second...
+        if FlowPuzzle.isLightBoss(room: room, bossEvery: bossEvery) {
+            return lightBossOrder[(n / 2 - 1) % lightBossOrder.count]
+        }
+        return classicBossOrder[((n + 1) / 2 - 1) % classicBossOrder.count]
+    }
+
     static func forRoom(_ room: Int, bossEvery: Int) -> MonsterSpec {
         if room % bossEvery == 0 {
-            var m = all[(room / bossEvery - 1) % all.count]
+            var m = all[bossIndex(room: room, bossEvery: bossEvery)]
             m.name = "King " + m.name
             m.boss = true
             return m

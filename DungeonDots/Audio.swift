@@ -108,6 +108,12 @@ final class Synth {
         tone(70, 0.45, .square, vol: 0.08, delay: 0.02, slideTo: 30)
         tone(1200, 0.1, .square, vol: 0.05, slideTo: 300)
     }
+    /// Bat wings flapping as two treasures swap places
+    func flap() { for (n, f) in [700.0, 900, 700, 950].enumerated() { tone(f, 0.07, .triangle, vol: 0.07, delay: Double(n) * 0.06, slideTo: f * 0.8) } }
+    /// A ghost sneaking up: a wobbly falling "ooOOoo"
+    func spook() { tone(700, 0.5, .triangle, vol: 0.08, slideTo: 300); tone(520, 0.5, .triangle, vol: 0.05, delay: 0.08, slideTo: 250) }
+    /// The ghost's treasures popping back into view: a bright little rising ping
+    func peek() { tone(scale[3], 0.12, vol: 0.09); tone(scale[6], 0.18, vol: 0.09, delay: 0.08) }
     /// Goo landing on a treasure: a wet squelch
     func splat() { tone(260, 0.16, .triangle, vol: 0.09, slideTo: 90); tone(180, 0.2, .square, vol: 0.04, delay: 0.04, slideTo: 70) }
     /// Goo wiping off: a quick bright pop

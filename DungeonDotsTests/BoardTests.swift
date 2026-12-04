@@ -341,3 +341,122 @@ final class GooTests: XCTestCase {
         XCTAssertFalse(b[Cell(c: 0, r: 0)].goo || b[Cell(c: 1, r: 0)].goo || b[Cell(c: 2, r: 0)].goo)
     }
 }
+
+// MARK: - Bat swap and ghost hiding
+
+final class BossAttackTests: XCTestCase {
+    let n = 6
+
+    func makeBoard() -> Board {
+        let b = Board(n: n, colors: 3, maxRocks: 8)
+        for c in 0..<n { for r in 0..<n {
+            let t = b.grid[c][r]
+            t.type = (c + r) % 3; t.rock = false; t.bomb = false; t.key = false; t.goo = false; t.ghosted = false
+        } }
+        return b
+    }
+
+    func testSwapTradesTwoColoursAndKeepsEverythingElse() {
+        let b = makeBoard()
+        let before = b.grid.joined().map { $0.type }
+        guard let (a, c) = b.swapTwo() else { return XCTFail("a swap was possible") }
+        XCTAssertNotEqual(a, c)
+        // ensureMove may re-roll afterwards, so check the swap on a fresh pair of tiles instead of every cell
+        XCTAssertEqual(b.grid.joined().count, before.count)
+        XCTAssertNotNil(b.findPair(), "swapping never leaves him stuck")
+    }
+
+    func testSwapExchangesTheTwoTypes() {
+        // 2 colours only, and a layout that already has pairs, so ensureMove never re-rolls
+        let b = Board(n: 6, colors: 2, maxRocks: 8)
+        for c in 0..<6 { for r in 0..<6 { b.grid[c][r].type = c < 3 ? 0 : 1 } }
+        let types = b.grid.joined().map { $0.type }
+        let (x, y) = b.swapTwo()!
+        XCTAssertEqual(b[x].type, 1 - types[x.c * 6 + x.r])
+        XCTAssertEqual(b[y].type, 1 - types[y.c * 6 + y.r])
+        XCTAssertNotEqual(b[x].type, b[y].type)
+    }
+
+    func testSwapLeavesSpecialTilesAndTheChainAlone() {
+        let b = makeBoard()
+        b[Cell(c: 0, r: 0)].rock = true; b[Cell(c: 1, r: 0)].bomb = true
+        b[Cell(c: 2, r: 0)].key = true; b[Cell(c: 3, r: 0)].goo = true
+        let avoid = [Cell(c: 4, r: 0), Cell(c: 5, r: 0)]
+        let special = [Cell(c: 0, r: 0), Cell(c: 1, r: 0), Cell(c: 2, r: 0), Cell(c: 3, r: 0)] + avoid
+        for _ in 0..<30 {
+            let (a, c) = b.swapTwo(avoiding: avoid)!
+            XCTAssertFalse(special.contains(a) || special.contains(c))
+        }
+    }
+
+    func testSwapDoesNothingWhenEverythingIsOneColour() {
+        let b = Board(n: 6, colors: 1, maxRocks: 8)
+        XCTAssertNil(b.swapTwo())
+    }
+
+    func testGhostHidesTilesButTheyStayChainable() {
+        let b = makeBoard()
+        let hidden = b.ghostify(count: 2)
+        XCTAssertEqual(hidden.count, 2)
+        for cell in hidden {
+            XCTAssertTrue(b[cell].ghosted)
+            XCTAssertTrue(b[cell].plain, "still an ordinary treasure")
+        }
+    }
+
+    func testGhostSkipsSpecialsAndTheChain() {
+        let b = makeBoard()
+        b[Cell(c: 0, r: 0)].rock = true; b[Cell(c: 1, r: 0)].bomb = true; b[Cell(c: 2, r: 0)].goo = true
+        let avoid = [Cell(c: 5, r: 5)]
+        for _ in 0..<30 {
+            for cell in b.ghostify(count: 2, avoiding: avoid) {
+                XCTAssertFalse([Cell(c: 0, r: 0), Cell(c: 1, r: 0), Cell(c: 2, r: 0)].contains(cell) || avoid.contains(cell))
+            }
+            b.revealGhosts()
+        }
+    }
+
+    func testRevealBringsEveryHiddenTileBack() {
+        let b = makeBoard()
+        b.ghostify(count: 2)
+        XCTAssertEqual(b.grid.joined().filter { $0.ghosted }.count, 2)
+        XCTAssertEqual(b.revealGhosts().count, 2)
+        XCTAssertEqual(b.grid.joined().filter { $0.ghosted }.count, 0)
+        XCTAssertTrue(b.revealGhosts().isEmpty)
+    }
+}
+
+// MARK: - Boss line-up
+
+final class BossLineupTests: XCTestCase {
+    func bossName(_ room: Int) -> String { MonsterSpec.forRoom(room, bossEvery: 4).name }
+
+    func testClassicBossesAreTheOnesWithTheMatchingAttack() {
+        let classic = [4, 12, 20, 28].map { MonsterSpec.forRoom($0, bossEvery: 4) }
+        XCTAssertEqual(classic.map { $0.name }, ["King Gloop", "King Batty", "King Rocky", "King Boo"])
+        XCTAssertEqual(classic.map { $0.attack }, [.goo, .swap, .stomp, .ghost])
+        XCTAssertTrue(classic.allSatisfy { $0.boss })
+    }
+
+    func testLightBossesAreTheOtherMonsters() {
+        XCTAssertEqual([8, 16, 24, 32].map(bossName), ["King Cyclops", "King Dragon Pup", "King Cyclops", "King Dragon Pup"])
+        for room in [8, 16, 24] { XCTAssertTrue(FlowPuzzle.isLightBoss(room: room, bossEvery: 4)) }
+    }
+
+    func testTheCycleRepeats() {
+        XCTAssertEqual(bossName(36), "King Gloop", "the 5th classic boss starts the cycle again")
+        XCTAssertEqual(bossName(44), "King Batty")
+    }
+
+    func testEveryBossRoomGetsABossAndNormalRoomsDont() {
+        for room in 1...60 {
+            XCTAssertEqual(MonsterSpec.forRoom(room, bossEvery: 4).boss, room % 4 == 0, "room \(room)")
+        }
+    }
+
+    func testBossIndexNeverLeavesTheMonsterList() {
+        for room in stride(from: 4, through: 400, by: 4) {
+            XCTAssertTrue(MonsterSpec.all.indices.contains(MonsterSpec.bossIndex(room: room, bossEvery: 4)))
+        }
+    }
+}

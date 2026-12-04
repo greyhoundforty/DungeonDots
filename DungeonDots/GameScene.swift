@@ -15,6 +15,7 @@ final class Dot {
     var rock: Bool { tile.rock }
     var bomb: Bool { tile.bomb }
     var key: Bool { tile.key }
+    var ghosted: Bool { tile.ghosted }
     /// The slime-boss goo sitting on top of this treasure, if any (a child of `node` so it falls along with it)
     private(set) var gooSprite: SKSpriteNode?
     var y: CGFloat          // the row it's DRAWN at; falls toward its real row (can start above the board)
@@ -48,6 +49,19 @@ final class Dot {
         }
     }
 
+    /// Show a ghosted treasure as a faint shimmer, and bring it back to full when the ghost lets go
+    func syncGhost() {
+        if tile.ghosted {
+            if sprite.action(forKey: "ghost") == nil {
+                let shimmer = SKAction.sequence([.fadeAlpha(to: 0.12, duration: 0.5), .fadeAlpha(to: 0.38, duration: 0.5)])
+                sprite.run(.repeatForever(shimmer), withKey: "ghost")
+            }
+        } else if sprite.action(forKey: "ghost") != nil {
+            sprite.removeAction(forKey: "ghost")
+            sprite.run(.fadeAlpha(to: 1, duration: 0.3))
+        }
+    }
+
     /// The goo got wiped off: it swells, fades away, and the treasure underneath is free again
     func wipeGoo() {
         guard let g = gooSprite else { return }
@@ -59,6 +73,7 @@ final class Dot {
     func refresh() {
         sprite.texture = key ? Art.keyTexture : (bomb ? Art.bombTexture : (rock ? Art.rockTexture : Art.itemTextures[type]))
         syncGoo()
+        syncGhost()
         if key, node.action(forKey: "key") == nil {
             // a gentle wiggle so the key stands out from the treasures
             let wiggle = SKAction.sequence([.rotate(toAngle: 0.14, duration: 0.5), .rotate(toAngle: -0.14, duration: 0.5)])
@@ -614,6 +629,7 @@ final class GameScene: SKScene {
 
     /// Count the move; bosses stomp after every few
     private func finishMove() {
+        revealGhosts()                              // anything the ghost hid last time is back now
         moves += 1
         if spec.boss && moves % stompEvery == 0 {
             run(.sequence([.wait(forDuration: 0.7), .run { [weak self] in self?.stomp() }]))
@@ -860,7 +876,12 @@ final class GameScene: SKScene {
     /// Rubble can't be connected; clear a dot next to it to crack it.
     private func stomp() {
         guard !won, spec.boss else { return }
-        if spec.attack == .goo { slimeAttack(); return }
+        switch spec.attack {
+        case .goo:   slimeAttack(); return
+        case .swap:  batAttack(); return
+        case .ghost: ghostAttack(); return
+        case .stomp: break
+        }
         shake(0.45)
         Synth.shared.roar()
         Haptics.thump()
@@ -873,6 +894,48 @@ final class GameScene: SKScene {
             burst(at: center(cell.c, CGFloat(cell.r)), color: Palette.stone.light, count: 8)
         }
         refreshDots()        // ensureMove may have re-coloured the board
+    }
+
+    /// The bat boss's turn: two treasures swap places. The pictures slide across to each other's cell.
+    private func batAttack() {
+        shake(0.2)
+        guard let (a, b) = board.swapTwo(avoiding: path) else { return }
+        Synth.shared.flap()
+        Haptics.pop()
+        refreshDots()
+        for (from, to) in [(b, a), (a, b)] {                  // each dot's picture starts at the other's cell
+            let d = dot(to)
+            let start = CGPoint(x: center(from.c, CGFloat(from.r)).x - center(to.c, CGFloat(to.r)).x,
+                                y: center(from.c, CGFloat(from.r)).y - center(to.c, CGFloat(to.r)).y)
+            d.sprite.position = start
+            d.sprite.zPosition = 3
+            let slide = SKAction.move(to: .zero, duration: 0.4)
+            slide.timingMode = .easeInEaseOut
+            d.sprite.run(.sequence([slide, .run { d.sprite.zPosition = 0 }]), withKey: "swap")
+            burst(at: center(to.c, CGFloat(to.r)), color: UIColor(hex: 0x9b7ff0), count: 5)
+        }
+    }
+
+    /// The ghost boss's turn: two treasures fade to a shimmer until the next move.
+    private func ghostAttack() {
+        shake(0.15)
+        Synth.shared.spook()
+        for cell in board.ghostify(count: 2, avoiding: path) {
+            dot(cell).refresh()                               // starts the shimmer
+            burst(at: center(cell.c, CGFloat(cell.r)), color: UIColor(hex: 0xcfd8ff), count: 6)
+        }
+    }
+
+    /// The move is over: the ghost's treasures pop back into view.
+    private func revealGhosts() {
+        let back = board.revealGhosts()
+        guard !back.isEmpty else { return }
+        Synth.shared.peek()
+        for tile in back {
+            guard let d = dots[tile.id], let at = columnCell(of: tile) else { continue }
+            d.refresh()                                       // stops the shimmer and fades back in
+            burst(at: center(at.c, CGFloat(at.r)), color: .white, count: 4)
+        }
     }
 
     /// The slime boss's turn: 2 treasures get covered in goo. Wipe it off by clearing anything next to it.

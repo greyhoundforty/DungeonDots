@@ -39,8 +39,8 @@ Keep `AGENTS.md` design rules in mind: no fail state, no reading required, never
   a web port (version gap), and a start-card hint picture for light bosses.
 - [ ] **More boss attacks**, one per boss, all gentle:
   - [x] Slime boss (`dd-25z`): covers 2 dots in goo (needs one extra clear next to them).
-  - Bat boss (`dd-jjl`): swaps two dots.
-  - Ghost boss (`dd-zx4`): makes a dot invisible for one move (it shimmers).
+  - [x] Bat boss (`dd-jjl`): swaps two dots.
+  - [x] Ghost boss (`dd-zx4`): makes a dot invisible for one move (it shimmers).
 - [ ] **Background music** (`dd-tm3`): a soft looping dungeon tune with its own volume, ducked during the fanfare.
   Synthesized or a small bundled file; music is the one place a sound file is acceptable.
 

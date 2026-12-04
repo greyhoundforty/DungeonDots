@@ -77,8 +77,10 @@ dots, refills the columns from above, and runs `ensureMove()`. When a flyer land
 `bonk(dmg)`, which updates hp, `MonsterNode.setHealth`, the hearts and `win()`. `update(_:)`
 animates falling dots (`Dot.y` → row), the health hearts, the hint and the monster's gaze.
 
-**Light-puzzle bosses** (`dd-ox3`): bosses alternate. Boss 1 (room 4) is classic (weakness x3, stomp);
-boss 2 (room 8), 4 (room 16)... are `FlowPuzzle.isLightBoss`. `startLevel()` then hides the dot board and shows
+**Light-puzzle bosses** (`dd-ox3`): bosses alternate: classic dot-board bosses (rooms 4, 12, 20, 28...) are Gloop, Batty, Rocky, Boo in turn, each with
+its own gentle attack every `stompEvery` moves (`MonsterSpec.attack`: goo, swap two treasures, rubble, hide two
+treasures for one move); the light-puzzle bosses (rooms 8, 16...) are Cyclops and Dragon Pup (`MonsterSpec.bossIndex`,
+`FlowPuzzle.isLightBoss`). `startLevel()` then hides the dot board and shows
 `lightLayer`, a 6x6 puzzle with 3 pairs (room 8), 4 (rooms 9-16) or 5 (later). You drag from a light to its twin.
 Rules (all in `FlowPuzzle`): paths never overlap; dragging onto another colour's path cuts it back, never an error;
 going back over your trail shortens it; tapping a light clears its path; lifting a finger keeps what's drawn.
@@ -157,6 +159,7 @@ JavaScript syntax check: extract the `<script>` block and run `node --check`.
 | Bomb power-up (chain of 6+ leaves a bomb, tap = 3×3 clear) | ✅ | ❌ |
 | Key power-up (drop it to the bottom row: bonus chest of coins) | ✅ | ❌ |
 | Slime boss goo (covers 2 treasures until a neighbour clears) | ✅ | ❌ |
+| Bat boss swap and ghost boss hiding | ✅ | ❌ |
 | Light-puzzle bosses (every 2nd boss: connect matching lights, each pair fires a beam) | ✅ | ❌ |
 
 ## Where the work is (start here in a new session)
