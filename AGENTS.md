@@ -45,7 +45,7 @@ record any gap under "Version gaps" below.
 - **Palette lives in `Palette`** (`Art.swift`). Ink is `#1a0f1f`. Don't hard-code new colours in scene code.
 - **Sound is synthesized** (`Synth` in `Audio.swift`): there are no audio files. Add sounds as named methods.
 - **Tunable rules** sit as constants at the top of `GameScene` (`N`, `bossEvery`, `stompEvery`,
-  `maxRocks`, `hintDelay`). Monster health is in `startLevel()`.
+  `maxRocks`, `bombChain`, `hintDelay`). Monster health is in `startLevel()`.
 - **The project file is generated.** Edit `project.yml`, never `DungeonDots.xcodeproj` (it's git-ignored).
 - **CLI first.** Workflows run as mise tasks in `mise.toml`. Add a task rather than documenting a manual Xcode click-path.
 
@@ -75,7 +75,7 @@ animates falling dots (`Dot.y` → row), the health hearts, the hint and the mon
 
 **Board model:** `Board.grid[col][row]` holds a `Tile` (type + `rock`). Row 0 is the top. The scene keeps
 a `Dot` (sprite + falling position) per tile in `dots[tile.id]`. `center(c, r)` maps to screen space.
-A tile with `rock == true` is rubble. `Board.clear()` returns what was removed and what spawned, and the
+A tile with `rock == true` is rubble; `bomb == true` is the power-up (never chained, never turned to rubble). `Board.clear()` returns what was removed and what spawned, and the
 scene animates that.
 
 **Damage feedback** (`MonsterNode.setHealth`): the monster shrinks to 78% as it weakens.
@@ -136,6 +136,7 @@ JavaScript syntax check: extract the `<script>` block and run `node --check`.
 | Boss rooms (crown, weakness ×3, stomp rubble) | ✅ | ✅ |
 | iPad landscape layout | ✅ | ❌ portrait only |
 | Haptics | ✅ (iPhone) | ❌ |
+| Bomb power-up (chain of 6+ leaves a bomb, tap = 3×3 clear) | ✅ | ❌ |
 
 ## Where the work is (start here in a new session)
 

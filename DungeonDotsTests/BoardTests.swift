@@ -116,3 +116,82 @@ final class BoardTests: XCTestCase {
         XCTAssertTrue(rocked.allSatisfy { !chain.contains($0) })
     }
 }
+
+// MARK: - Bomb power-up
+
+final class BombTests: XCTestCase {
+    let n = 6
+
+    /// Same no-matching-neighbours layout as BoardTests: colour = (col + row) % 3
+    func makeBoard() -> Board {
+        let b = Board(n: n, colors: 3, maxRocks: 8)
+        for c in 0..<n { for r in 0..<n { b.grid[c][r].type = (c + r) % 3; b.grid[c][r].rock = false; b.grid[c][r].bomb = false } }
+        return b
+    }
+
+    func testOnlyLongChainsEarnABomb() {
+        let b = makeBoard()
+        XCTAssertFalse(b.earnsBomb(chainLength: 5, needed: 6))
+        XCTAssertTrue(b.earnsBomb(chainLength: 6, needed: 6))
+    }
+
+    func testBombIsLeftWhereTheChainEndedAndFalls() {
+        let b = makeBoard()
+        let last = Cell(c: 2, r: 3)
+        let tile = b[last]
+        let chain = [Cell(c: 2, r: 0), Cell(c: 2, r: 1), Cell(c: 2, r: 2), last]
+        let result = b.clear(chain, bombAt: last)
+
+        XCTAssertTrue(result.newBomb === tile)
+        XCTAssertTrue(tile.bomb)
+        XCTAssertEqual(result.removed.count, 3, "the bomb's own cell is not cleared")
+        // it kept its place in the column order: 3 new tiles on top, the bomb in row 3, survivors below
+        XCTAssertTrue(b.grid[2][3] === tile, "cleared cells above it refill; it stays above the survivors")
+        XCTAssertEqual(b.bombCount, 1)
+    }
+
+    func testBombsCannotBeChainedOrMatched() {
+        let b = makeBoard()
+        // make two neighbours the same colour, but one is a bomb
+        // (5,5) is colour 1; give its neighbour (5,4) the same colour but make that one a bomb
+        b[Cell(c: 5, r: 4)].type = 1; b[Cell(c: 5, r: 4)].bomb = true
+        XCTAssertFalse(b.cells(ofType: 1).contains(Cell(c: 5, r: 4)))
+        XCTAssertNil(b.findPair(), "a bomb never makes a pair")
+    }
+
+    func testDetonateClearsThe3x3() {
+        let b = makeBoard()
+        let centre = Cell(c: 3, r: 3)
+        b[centre].bomb = true
+        let result = b.detonate(at: centre)
+        XCTAssertEqual(result.removed.count, 9)
+        XCTAssertEqual(result.spawned.count, 9)
+        for c in 0..<n { XCTAssertEqual(b.grid[c].count, n) }
+    }
+
+    func testDetonateAtCornerAndEdgeStaysOnTheBoard() {
+        let b = makeBoard()
+        XCTAssertEqual(b.detonate(at: Cell(c: 0, r: 0)).removed.count, 4)
+        XCTAssertEqual(b.detonate(at: Cell(c: 3, r: 5)).removed.count, 6)
+    }
+
+    func testBlastCracksRubbleAndOtherBombsJustClear() {
+        let b = makeBoard()
+        let centre = Cell(c: 2, r: 2)
+        b[centre].bomb = true
+        b[Cell(c: 3, r: 2)].rock = true
+        b[Cell(c: 1, r: 1)].bomb = true
+        let result = b.detonate(at: centre)
+        XCTAssertEqual(result.cracked, 1)
+        XCTAssertEqual(b.bombCount, 0, "the other bomb in the blast cleared too; no chain reaction")
+    }
+
+    func testBombsAreNeverRerolledOrTurnedToRubble() {
+        let b = makeBoard()
+        b[Cell(c: 0, r: 0)].bomb = true
+        let ids = b.grid.joined().filter { $0.bomb }.map { $0.id }
+        for _ in 0..<10 { b.addRubble(count: 2); b.ensureMove() }
+        XCTAssertEqual(b.grid.joined().filter { $0.bomb }.map { $0.id }, ids)
+        XCTAssertFalse(b.grid.joined().contains { $0.bomb && $0.rock })
+    }
+}
