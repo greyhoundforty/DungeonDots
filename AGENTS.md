@@ -44,6 +44,8 @@ record any gap under "Version gaps" below.
   optional rim light → hard highlight → ink stroke. Reuse it, and keep to three flat tones per surface (`Tone`).
 - **Palette lives in `Palette`** (`Art.swift`). Ink is `#1a0f1f`. Don't hard-code new colours in scene code.
 - **Sound is synthesized** (`Synth` in `Audio.swift`): there are no audio files. Add sounds as named methods.
+  The background tune is composed in code too (`MusicScore` in `Music.swift`, looped by `Synth.startMusic()`, ducked
+  under fanfares, own on/off switch in parent settings, `dd-music`). Tune it by editing the score arrays there.
 - **Tunable rules** sit as constants at the top of `GameScene` (`N`, `bossEvery`, `stompEvery`,
   `maxRocks`, `maxGoo`, `bombChain`, `keyChance`, `hintDelay`). Monster health is in `startLevel()`.
 - **The project file is generated.** Edit `project.yml`, never `DungeonDots.xcodeproj` (it's git-ignored).
@@ -60,7 +62,7 @@ MapView.swift         SwiftUI dungeon map shown after a room is cleared (replace
 FlowPuzzle.swift      Pure rules of the "power the light" boss puzzle (paths, cut/shrink, hint, solver, generator)
 LightLayer.swift      SKNode that draws that puzzle (gems, glowing paths, hint trail) and turns touches into moves
 GameState.swift       @Observable state shared by SwiftUI and the scene; saved in UserDefaults
-                      (dd-level, dd-muted, dd-haptics, dd-stickers)
+                      (dd-level, dd-muted, dd-haptics, dd-stickers, dd-music)
 Board.swift           Pure rules, no SpriteKit: Tile grid, findPair, ensureMove, clear + gravity, rubble
 GameScene.swift       SKScene: layout (portrait / iPad landscape), touches → chain, clearing,
                       gravity, flyers → bonk(), hearts, boss stomp, effects
@@ -68,7 +70,8 @@ Monster.swift         MonsterSpec (data) · MonsterArt (drawing) · MonsterNode 
                       blink, gaze, wings, hit face, damage stages via setHealth)
 Art.swift             Palette, Tone, PathBuilder, cel(), treasures, rubble, bricks, slab, torch,
                       chest, crown, hearts, labels
-Audio.swift           Synth (AVAudioEngine, cached generated buffers) + Haptics
+Audio.swift           Synth (AVAudioEngine, cached generated buffers, music player + ducking) + Haptics
+Music.swift           MusicScore: the background tune, rendered to samples (pure, unit tested)
 ```
 
 **The game loop:** `touchesBegan/Moved/Ended` build `path: [Cell]`, and `release()` calls

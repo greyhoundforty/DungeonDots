@@ -31,6 +31,14 @@ final class GameState {
         }
     }
 
+    /// Background music on/off (parents can switch it off in settings). Saved.
+    var music: Bool {
+        didSet {
+            Synth.shared.musicEnabled = music
+            UserDefaults.standard.set(music, forKey: Self.musicKey)
+        }
+    }
+
     /// Stickers he has found (one drops from every chest). Saved.
     var stickers: StickerBook {
         didSet { UserDefaults.standard.set(stickers.saved, forKey: Self.stickersKey) }
@@ -59,6 +67,7 @@ final class GameState {
     private static let mutedKey = "dd-muted"
     private static let hapticsKey = "dd-haptics"
     private static let stickersKey = "dd-stickers"
+    private static let musicKey = "dd-music"
 
     init() {
         let saved = UserDefaults.standard.integer(forKey: Self.levelKey)   // 0 if never saved
@@ -67,6 +76,8 @@ final class GameState {
         // object(forKey:) is nil until it has been saved once, which means "never touched": default on
         haptics = UserDefaults.standard.object(forKey: Self.hapticsKey) as? Bool ?? true
         stickers = StickerBook(collected: Set(UserDefaults.standard.array(forKey: Self.stickersKey) as? [Int] ?? []))
+        music = UserDefaults.standard.object(forKey: Self.musicKey) as? Bool ?? true
+        Synth.shared.musicEnabled = music
         Synth.shared.muted = muted      // (every property must be set before self is used)
         Haptics.enabled = haptics
         if level > 1 { buttonText = "Play room \(level)" }
