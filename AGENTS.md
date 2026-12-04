@@ -57,6 +57,8 @@ World.swift           Pure world rule: `World.forRoom(room, bossEvery:)` picks t
                       cycles dungeon → moss cave → ice crypt → lava forge); colours are `WorldTheme` in Art.swift
 Stickers.swift        Pure sticker-collection rules (StickerBook); StickerBookView.swift draws the book
 MapView.swift         SwiftUI dungeon map shown after a room is cleared (replaces the old Next room card)
+FlowPuzzle.swift      Pure rules of the "power the light" boss puzzle (paths, cut/shrink, hint, solver, generator)
+LightLayer.swift      SKNode that draws that puzzle (gems, glowing paths, hint trail) and turns touches into moves
 GameState.swift       @Observable state shared by SwiftUI and the scene; saved in UserDefaults
                       (dd-level, dd-muted, dd-haptics, dd-stickers)
 Board.swift           Pure rules, no SpriteKit: Tile grid, findPair, ensureMove, clear + gravity, rubble
@@ -74,6 +76,17 @@ Audio.swift           Synth (AVAudioEngine, cached generated buffers) + Haptics
 dots, refills the columns from above, and runs `ensureMove()`. When a flyer lands it calls
 `bonk(dmg)`, which updates hp, `MonsterNode.setHealth`, the hearts and `win()`. `update(_:)`
 animates falling dots (`Dot.y` → row), the health hearts, the hint and the monster's gaze.
+
+**Light-puzzle bosses** (`dd-ox3`): bosses alternate. Boss 1 (room 4) is classic (weakness x3, stomp);
+boss 2 (room 8), 4 (room 16)... are `FlowPuzzle.isLightBoss`. `startLevel()` then hides the dot board and shows
+`lightLayer`, a 6x6 puzzle with 3 pairs (room 8), 4 (rooms 9-16) or 5 (later). You drag from a light to its twin.
+Rules (all in `FlowPuzzle`): paths never overlap; dragging onto another colour's path cuts it back, never an error;
+going back over your trail shortens it; tapping a light clears its path; lifting a finger keeps what's drawn.
+Each pair that first connects fires one beam (`fireBeam` -> `bonk(share, beam:)`), an equal share of `maxHp`
+(`FlowPuzzle.split`, last pair takes the remainder), paid once per colour so redrawing never hurts or heals. The room
+still ends through `win()`. Idle 5 s: the next pair's lights hop and a dotted route shows. Boards are solvable by
+construction (random non-touching walks, ends become the lights); `FlowPuzzle.solve` double-checks in tests.
+To see one: launch with `-dd-level 8` (e.g. `xcrun simctl launch <udid> dev.greyhoundforty.DungeonDots -dd-level 8`).
 
 **Board model:** `Board.grid[col][row]` holds a `Tile` (type + `rock`). Row 0 is the top. The scene keeps
 a `Dot` (sprite + falling position) per tile in `dots[tile.id]`. `center(c, r)` maps to screen space.
@@ -143,6 +156,7 @@ JavaScript syntax check: extract the `<script>` block and run `node --check`.
 | World themes (wall, slab and torch colours change after each boss) | ✅ | ❌ |
 | Bomb power-up (chain of 6+ leaves a bomb, tap = 3×3 clear) | ✅ | ❌ |
 | Key power-up (drop it to the bottom row: bonus chest of coins) | ✅ | ❌ |
+| Light-puzzle bosses (every 2nd boss: connect matching lights, each pair fires a beam) | ✅ | ❌ |
 
 ## Where the work is (start here in a new session)
 

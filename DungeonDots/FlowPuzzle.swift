@@ -1,0 +1,243 @@
+//  FlowPuzzle.swift
+//  The rules of the "power the light" boss puzzle, with no pictures (Flow Free style).
+//
+//  Pairs of matching lights sit on a grid. You drag from one light to its twin to lay a path of
+//  glowing floor between them. Paths can't overlap. There is NO fail state: dragging over another
+//  colour's path simply cuts that path back (it can be drawn again), and nothing is ever "wrong".
+//
+//  Keep this file free of SpriteKit/UIKit so it can be unit tested (FlowPuzzleTests) and the scene
+//  can't hide rules inside animation code. It reuses `Cell` from Board.swift.
+
+import Foundation
+
+/// Two matching lights. `color` indexes the treasure art/palette (0..<5).
+struct FlowPair: Equatable {
+    let color: Int
+    let a: Cell
+    let b: Cell
+}
+
+/// What happened when a drag tried to step onto a cell.
+enum FlowMove: Equatable {
+    case rejected      // nothing changed (not next door, or it's another colour's light)
+    case extended      // the path grew by one cell (it may have cut another path back)
+    case shrunk        // the path got shorter (finger went back over its own trail)
+    case completed     // the path just reached its twin light
+}
+
+struct FlowPuzzle {
+    let n: Int                         // the grid is n x n
+    let pairs: [FlowPair]
+    /// One known-good set of routes (one per pair, endpoint to endpoint). Used for hints.
+    let solution: [[Cell]]
+    /// `paths[i]` is the path laid for `pairs[i]`; empty until you touch its light.
+    private(set) var paths: [[Cell]]
+    /// Pairs whose beam has already been fired. Un-connecting later never undoes it (no punishment).
+    private(set) var rewarded: Set<Int> = []
+
+    init(n: Int, pairs: [FlowPair], solution: [[Cell]]) {
+        self.n = n
+        self.pairs = pairs
+        self.solution = solution
+        paths = Array(repeating: [], count: pairs.count)
+    }
+
+    // MARK: - Looking things up
+
+    func contains(_ cell: Cell) -> Bool { cell.c >= 0 && cell.c < n && cell.r >= 0 && cell.r < n }
+
+    /// Which pair has a light on this cell?
+    func pairIndex(atLight cell: Cell) -> Int? {
+        pairs.firstIndex { $0.a == cell || $0.b == cell }
+    }
+
+    /// Which pair's path covers this cell right now?
+    func pathOwner(of cell: Cell) -> Int? {
+        paths.firstIndex { $0.contains(cell) }
+    }
+
+    /// Is this pair joined up (the path runs from one of its lights to the other)?
+    func isConnected(_ i: Int) -> Bool {
+        guard let first = paths[i].first, let last = paths[i].last, paths[i].count >= 2 else { return false }
+        return (first == pairs[i].a && last == pairs[i].b) || (first == pairs[i].b && last == pairs[i].a)
+    }
+
+    var connectedCount: Int { pairs.indices.filter { isConnected($0) }.count }
+    var isSolved: Bool { connectedCount == pairs.count }
+
+    private func adjacent(_ p: Cell, _ q: Cell) -> Bool { abs(p.c - q.c) + abs(p.r - q.r) == 1 }
+
+    // MARK: - Drawing paths
+
+    /// Finger goes down on `cell`. On a light: that colour's path starts again from there (so tapping
+    /// a light clears its path). On the middle of a path: it is trimmed back to that cell and you
+    /// carry on from there. Anywhere else: nothing. Returns the pair being drawn.
+    @discardableResult
+    mutating func begin(at cell: Cell) -> Int? {
+        guard contains(cell) else { return nil }
+        if let i = pairIndex(atLight: cell) {
+            paths[i] = [cell]
+            return i
+        }
+        if let i = pathOwner(of: cell), let k = paths[i].firstIndex(of: cell) {
+            paths[i] = Array(paths[i].prefix(k + 1))
+            return i
+        }
+        return nil
+    }
+
+    /// Finger slides onto `cell` while drawing pair `i`.
+    @discardableResult
+    mutating func extend(_ i: Int, to cell: Cell) -> FlowMove {
+        guard contains(cell), let last = paths[i].last, cell != last else { return .rejected }
+
+        // Going back over the cell before the last one just shortens the path
+        if paths[i].count >= 2, cell == paths[i][paths[i].count - 2] {
+            paths[i].removeLast()
+            return .shrunk
+        }
+        guard adjacent(last, cell) else { return .rejected }       // one step at a time, no diagonals
+        guard !isConnected(i) else { return .rejected }            // a finished path only shrinks
+
+        // Touching your own earlier trail trims back to it (a U-turn), never a crossing
+        if let k = paths[i].firstIndex(of: cell) {
+            paths[i] = Array(paths[i].prefix(k + 1))
+            return .shrunk
+        }
+        if let j = pairIndex(atLight: cell), j != i { return .rejected }   // other colours' lights are off limits
+
+        if let j = pathOwner(of: cell), j != i, let k = paths[j].firstIndex(of: cell) {
+            paths[j] = Array(paths[j].prefix(k))                   // cut that path back to just before here
+        }
+        paths[i].append(cell)
+        let start = paths[i][0]
+        let twin = start == pairs[i].a ? pairs[i].b : pairs[i].a
+        return cell == twin ? .completed : .extended
+    }
+
+    /// Pairs that have become connected since the last call, each reported exactly once.
+    /// The scene fires one beam per pair returned.
+    mutating func claimNewlyConnected() -> [Int] {
+        let fresh = pairs.indices.filter { isConnected($0) && !rewarded.contains($0) }
+        rewarded.formUnion(fresh)
+        return fresh
+    }
+
+    /// The next pair to nudge the player towards, with a route that works from scratch.
+    func hint() -> (pair: Int, route: [Cell])? {
+        guard let i = pairs.indices.first(where: { !isConnected($0) }) else { return nil }
+        return (i, solution[i])
+    }
+
+    // MARK: - Damage
+
+    /// Cut `total` into `parts` shares that add up to exactly `total` (the last pair finishes the boss).
+    static func split(_ total: Int, into parts: Int) -> [Int] {
+        guard parts > 0 else { return [] }
+        let base = total / parts, extra = total % parts
+        return (0..<parts).map { base + ($0 >= parts - extra ? 1 : 0) }
+    }
+
+    // MARK: - Which rooms, how big
+
+    /// Bosses alternate: the 1st boss (room 4) is classic, the 2nd (room 8) is the light puzzle, and so on.
+    static func isLightBoss(room: Int, bossEvery: Int) -> Bool {
+        room % bossEvery == 0 && (room / bossEvery) % 2 == 0
+    }
+
+    /// The grid is always 6x6 so it fits the same slab and layout as the dot board.
+    static let gridSize = 6
+
+    /// How many pairs of lights, growing gently with the room (rooms 8, 16, 24...).
+    static func pairCount(forRoom room: Int) -> Int {
+        switch room {
+        case ..<9: return 3
+        case ..<17: return 4
+        default: return 5
+        }
+    }
+
+    // MARK: - Solver
+
+    /// Find routes for every pair that don't touch (backtracking). Returns nil if there are none.
+    /// Used by the tests to double check the generator, and for puzzles not made by it.
+    static func solve(n: Int, pairs: [FlowPair]) -> [[Cell]]? {
+        var used = Set(pairs.flatMap { [$0.a, $0.b] })      // every light is off limits to other colours
+        var result = [[Cell]](repeating: [], count: pairs.count)
+
+        func routeFrom(pair k: Int) -> Bool {
+            if k == pairs.count { return true }
+            let p = pairs[k]
+            var trail = [p.a]
+            var seen: Set<Cell> = [p.a]
+
+            func walk(_ cur: Cell) -> Bool {
+                for (dc, dr) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                    let nb = Cell(c: cur.c + dc, r: cur.r + dr)
+                    guard nb.c >= 0, nb.c < n, nb.r >= 0, nb.r < n else { continue }
+                    if nb == p.b {
+                        result[k] = trail + [nb]
+                        let mine = Set(trail.dropFirst())          // cells this route takes
+                        used.formUnion(mine)
+                        if routeFrom(pair: k + 1) { return true }
+                        used.subtract(mine)
+                        continue
+                    }
+                    guard !used.contains(nb), !seen.contains(nb) else { continue }
+                    seen.insert(nb); trail.append(nb)
+                    if walk(nb) { return true }
+                    seen.remove(nb); trail.removeLast()
+                }
+                return false
+            }
+            return walk(p.a)
+        }
+        return routeFrom(pair: 0) ? result : nil
+    }
+
+    // MARK: - Generator
+
+    /// Make a puzzle that is solvable BY CONSTRUCTION: lay random non-touching walks first, then
+    /// put a light on each end. (The walks are the stored `solution`.) If random tries somehow all
+    /// fail, fall back to straight rows, which are always solvable.
+    static func generate<G: RandomNumberGenerator>(n: Int, pairs k: Int, using rng: inout G) -> FlowPuzzle {
+        precondition(k >= 1 && k <= min(5, n), "need 1...min(5, n) pairs")
+        let colours = Array(0..<5).shuffled(using: &rng)
+        for _ in 0..<300 {
+            var taken = Set<Cell>()
+            var routes: [[Cell]] = []
+            for _ in 0..<k {
+                guard let route = randomWalk(n: n, taken: taken, using: &rng) else { break }
+                routes.append(route)
+                taken.formUnion(route)
+            }
+            if routes.count == k {
+                let made = zip(colours, routes).map { FlowPair(color: $0, a: $1[0], b: $1[$1.count - 1]) }
+                return FlowPuzzle(n: n, pairs: made, solution: routes)
+            }
+        }
+        let rows = (0..<k).map { r in (0..<n).map { Cell(c: $0, r: r) } }
+        let made = zip(colours, rows).map { FlowPair(color: $0, a: $1[0], b: $1[n - 1]) }
+        return FlowPuzzle(n: n, pairs: made, solution: rows)
+    }
+
+    /// One random self-avoiding walk of 3...(n+2) cells over free cells whose two ends are not
+    /// next to each other (otherwise the puzzle would be a single tap).
+    private static func randomWalk<G: RandomNumberGenerator>(n: Int, taken: Set<Cell>, using rng: inout G) -> [Cell]? {
+        let free = (0..<n).flatMap { c in (0..<n).map { Cell(c: c, r: $0) } }.filter { !taken.contains($0) }
+        guard let start = free.randomElement(using: &rng) else { return nil }
+        let want = Int.random(in: 3...(n + 2), using: &rng)
+        var route = [start]
+        while route.count < want {
+            let cur = route[route.count - 1]
+            let options = [(1, 0), (-1, 0), (0, 1), (0, -1)]
+                .map { Cell(c: cur.c + $0.0, r: cur.r + $0.1) }
+                .filter { $0.c >= 0 && $0.c < n && $0.r >= 0 && $0.r < n && !taken.contains($0) && !route.contains($0) }
+            guard let next = options.randomElement(using: &rng) else { break }
+            route.append(next)
+        }
+        guard route.count >= 3 else { return nil }
+        let first = route[0], last = route[route.count - 1]
+        return abs(first.c - last.c) + abs(first.r - last.r) > 1 ? route : nil
+    }
+}
