@@ -24,11 +24,22 @@ struct ContentView: View {
                     // 60fps is plenty for this game and saves battery on 120Hz iPads
                     SpriteView(scene: scene, preferredFramesPerSecond: 60)
                         .ignoresSafeArea()
+                        // When the room is cleared the whole scene (dots included) goes hazy and grey
+                        // so the dungeon map can pop in front of it in full colour.
+                        .blur(radius: state.screen == .won ? 7 : 0)
+                        .saturation(state.screen == .won ? 0.15 : 1)
+                        .brightness(state.screen == .won ? -0.04 : 0)
+                        .animation(.easeInOut(duration: 0.7), value: state.screen)
                 }
                 HUDView(state: state)
-                if state.screen != .playing {
+                if state.screen == .start {
                     CardView(state: state) { scene?.startLevel() }
                         .transition(.scale(scale: 0.85).combined(with: .opacity))
+                }
+                if state.screen == .won {
+                    // After a room is cleared the dungeon map replaces the old "Next room" card
+                    MapView(state: state, bossEvery: scene?.bossEvery ?? 4) { scene?.startLevel() }
+                        .transition(.opacity.animation(.easeOut(duration: 0.5).delay(0.45)))   // after the haze has set in
                 }
                 if state.showSettings {
                     // Jumping to a room (or resetting to room 1) starts that room straight away

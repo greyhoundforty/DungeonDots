@@ -52,7 +52,8 @@ record any gap under "Version gaps" below.
 ## Architecture (native)
 
 ```
-DungeonDotsApp.swift  SwiftUI: SpriteView full-screen + HUD (title, mute) + parchment cards
+DungeonDotsApp.swift  SwiftUI: SpriteView full-screen + HUD (title, mute) + parchment cards + settings
+MapView.swift         SwiftUI dungeon map shown after a room is cleared (replaces the old Next room card)
 GameState.swift       @Observable state shared by SwiftUI and the scene; saved in UserDefaults
                       (dd-level, dd-muted)
 Board.swift           Pure rules, no SpriteKit: Tile grid, findPair, ensureMove, clear + gravity, rubble

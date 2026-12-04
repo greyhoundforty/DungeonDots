@@ -160,6 +160,7 @@ final class GameScene: SKScene {
             cs = bs / CGFloat(N)
             bx = (W - bs) / 2
             by = bottom
+            mx = W / 2                          // monster sits centred above the board
             hpW = min(W * 0.62, 340)
             hpY = boardTop + cs * 0.22 + 16 + hpH / 2
             let low = hpY + hpH / 2 + 12            // monster's feet go above the health bar
