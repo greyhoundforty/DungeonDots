@@ -102,6 +102,14 @@ final class Synth {
     func loopChord() { for (n, k) in [3, 5, 7].enumerated() { tone(scale[k], 0.4, vol: 0.14, delay: Double(n) * 0.05) } }
     func hit() { tone(200 + Double(Int.random(in: 0..<4)) * 15, 0.14, .square, vol: 0.07, slideTo: 90) }
     func zing() { tone(880, 0.2, .square, vol: 0.06, delay: 0.03, slideTo: 1400) }
+    /// A bomb going off: a low boom with a bright crack on top
+    func boom() {
+        tone(110, 0.5, .saw, vol: 0.14, slideTo: 40)
+        tone(70, 0.45, .square, vol: 0.08, delay: 0.02, slideTo: 30)
+        tone(1200, 0.1, .square, vol: 0.05, slideTo: 300)
+    }
+    /// A bomb appearing on the board
+    func fuse() { tone(500, 0.25, .triangle, vol: 0.07, slideTo: 1100); tone(1100, 0.12, .square, vol: 0.04, delay: 0.2) }
     func crumble() { tone(300, 0.12, .square, vol: 0.05, slideTo: 120) }
     func roar() { tone(130, 0.55, .saw, vol: 0.12, slideTo: 55); tone(98, 0.55, .square, vol: 0.06, delay: 0.05, slideTo: 45) }
     func fanfare(delay: Double = 0) {

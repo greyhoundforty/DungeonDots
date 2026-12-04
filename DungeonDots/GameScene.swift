@@ -13,6 +13,7 @@ final class Dot {
     let tile: Tile
     var type: Int { tile.type }
     var rock: Bool { tile.rock }
+    var bomb: Bool { tile.bomb }
     var y: CGFloat          // the row it's DRAWN at; falls toward its real row (can start above the board)
     var vy: CGFloat = 0     // falling speed, in rows per second
     let node = SKNode()     // moves around; grows a little while it's part of your chain
@@ -21,11 +22,19 @@ final class Dot {
     init(tile: Tile, y: CGFloat) {
         self.tile = tile
         self.y = y
-        sprite = SKSpriteNode(texture: tile.rock ? Art.rockTexture : Art.itemTextures[tile.type])
+        sprite = SKSpriteNode()
         node.addChild(sprite)
+        refresh()
     }
-    /// Swap the picture after the tile's `type` or `rock` changes
-    func refresh() { sprite.texture = rock ? Art.rockTexture : Art.itemTextures[type] }
+    /// Swap the picture after the tile's `type`, `rock` or `bomb` changes. Bombs also bounce gently
+    /// (on the node, so it doesn't fight the sprite's landing squash or the hint hop) so they read as "tap me".
+    func refresh() {
+        sprite.texture = bomb ? Art.bombTexture : (rock ? Art.rockTexture : Art.itemTextures[type])
+        if bomb, node.action(forKey: "bomb") == nil {
+            let bounce = SKAction.sequence([.scale(to: 1.1, duration: 0.45), .scale(to: 0.95, duration: 0.45)])
+            node.run(.repeatForever(bounce), withKey: "bomb")
+        }
+    }
 }
 
 final class GameScene: SKScene {
@@ -36,6 +45,7 @@ final class GameScene: SKScene {
     let bossEvery = 4            // every 4th room is a boss
     let stompEvery = 3           // a boss stomps after every 3rd move
     let maxRocks = 8             // never more rubble than this
+    let bombChain = 6            // a chain this long leaves a bomb behind (tap it: clears the 3x3 around it)
     let hintDelay: TimeInterval = 5
 
     // Layers, back to front. `world` holds them all so screen shake moves everything.
@@ -419,6 +429,10 @@ final class GameScene: SKScene {
         Synth.shared.wake()
         guard state.screen == .playing, !won, settled,
               let cell = cellAt(pointer, strict: false), !dot(cell).rock else { return }
+        if dot(cell).bomb {                      // tapping a bomb sets it off straight away
+            detonate(cell)
+            return
+        }
         path = [cell]
         loop = false
         dragging = true
@@ -481,14 +495,34 @@ final class GameScene: SKScene {
             flash(Palette.items[t].base)
             clear(board.cells(ofType: t))
         } else if chain.count >= 2 {
-            clear(chain)
+            // a long chain leaves a bomb where the finger lifted
+            let makeBomb = board.earnsBomb(chainLength: chain.count, needed: bombChain)
+            clear(chain, bombAt: makeBomb ? chain.last : nil)
         } else {
             return       // a single tap isn't a move
         }
+        finishMove()
+    }
+
+    /// Count the move; bosses stomp after every few
+    private func finishMove() {
         moves += 1
         if spec.boss && moves % stompEvery == 0 {
             run(.sequence([.wait(forDuration: 0.7), .run { [weak self] in self?.stomp() }]))
         }
+    }
+
+    /// Tap on a bomb: boom, and the 3x3 around it clears (every treasure still bonks the monster)
+    private func detonate(_ cell: Cell) {
+        let centre = center(cell.c, CGFloat(cell.r))
+        let result = board.detonate(at: cell)
+        Synth.shared.boom()
+        Haptics.thump()
+        shake(0.3)
+        burst(at: centre, color: Palette.gold.base, count: 18, power: 1.6)
+        burst(at: centre, color: UIColor(hex: 0xff7a2a), count: 12, power: 1.2)
+        play(result)
+        finishMove()
     }
 
     /// The chain line: an ink line underneath a coloured line, plus a stretch to your finger
@@ -510,28 +544,46 @@ final class GameScene: SKScene {
     // MARK: - Clearing
 
     /// The Board decides what clears and how the columns refill; this just plays it out.
-    private func clear(_ chosen: [Cell]) {
-        let result = board.clear(chosen)
+    private func clear(_ chosen: [Cell], bombAt: Cell? = nil) {
+        play(board.clear(chosen, bombAt: bombAt))
+    }
+
+    /// Animate whatever the Board just did: tiles fly to the monster, columns refill, a new bomb pops in.
+    private func play(_ result: ClearResult) {
         if result.cracked > 0 { Synth.shared.crumble() }
 
         for (order, gone) in result.removed.enumerated() {
             let d = dots.removeValue(forKey: gone.tile.id)!
             let p = center(gone.cell.c, CGFloat(gone.cell.r))
-            let t = gone.tile.rock ? -1 : gone.tile.type
-            burst(at: p, color: gone.tile.rock ? Palette.stone.light : Palette.items[t].base, count: 7)
+            let t = gone.tile.bomb ? -2 : (gone.tile.rock ? -1 : gone.tile.type)   // -1 rubble, -2 bomb
+            let tint = t == -2 ? Palette.gold.base : (t == -1 ? Palette.stone.light : Palette.items[t].base)
+            burst(at: p, color: tint, count: 7)
             fly(type: t, from: p, delay: Double(order) * 0.07)   // one after another = rapid bonks
             d.node.removeFromParent()
         }
         // New treasures start above the board and fall into the gaps
         for s in result.spawned { addDot(for: s.tile, y: CGFloat(s.offset) - 0.6) }
         if result.rerolled { refreshDots() }
+        if let tile = result.newBomb, let d = dots[tile.id], let at = columnCell(of: tile) {
+            d.refresh()                                       // swap the picture for the bomb
+            d.sprite.setScale(1.6)                            // pops in big, then settles
+            d.sprite.run(.scale(to: 1, duration: 0.3))
+            burst(at: center(at.c, CGFloat(at.r)), color: Palette.gold.base, count: 8)
+            Synth.shared.fuse()
+        }
         Synth.shared.chime()
         Haptics.pop()
     }
 
+    /// Where on the board a tile is right now
+    private func columnCell(of tile: Tile) -> Cell? {
+        for c in 0..<N { for r in 0..<N where board.grid[c][r] === tile { return Cell(c: c, r: r) } }
+        return nil
+    }
+
     /// Send a treasure flying in an arc up to the monster; it bonks when it lands
     private func fly(type t: Int, from start: CGPoint, delay: TimeInterval) {
-        let s = SKSpriteNode(texture: t < 0 ? Art.rockTexture : Art.itemTextures[t])
+        let s = SKSpriteNode(texture: t == -2 ? Art.bombTexture : (t < 0 ? Art.rockTexture : Art.itemTextures[t]))
         s.size = CGSize(width: dotSize, height: dotSize)
         s.position = start
         s.zPosition = 5

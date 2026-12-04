@@ -192,6 +192,7 @@ enum Art {
     static let itemTextures: [SKTexture] = (0..<5).map { t in
         centered(CGSize(width: itemSide, height: itemSide)) { drawItem($0, t, itemR) }
     }
+    static let bombTexture: SKTexture = centered(CGSize(width: itemSide, height: itemSide)) { drawBomb($0, itemR) }
     static let rockTexture: SKTexture = centered(CGSize(width: itemSide, height: itemSide)) { drawRock($0, itemR) }
 
     static func drawItem(_ g: CGContext, _ t: Int, _ r: CGFloat) {
@@ -283,6 +284,29 @@ enum Art {
         }
         g.addPath(crack); g.setStrokeColor(Palette.ink.cgColor)
         g.setLineWidth(r * 0.08); g.setLineCap(.round); g.strokePath()
+    }
+
+    /// The power-up: a friendly round bomb with a fizzing fuse (y is down in drawing space)
+    static func drawBomb(_ g: CGContext, _ r: CGFloat) {
+        // fuse first, so the body overlaps its base
+        let fuse = shape(r) { p in p.move(0.08, -0.5); p.curve(0.18, -0.78, 0.4, -0.7, 0.46, -0.9) }
+        g.addPath(fuse); g.setStrokeColor(Palette.ink.cgColor)
+        g.setLineWidth(r * 0.2); g.setLineCap(.round); g.strokePath()
+        g.addPath(fuse); g.setStrokeColor(Palette.cork.base.cgColor)
+        g.setLineWidth(r * 0.1); g.strokePath()
+
+        let body = Tone(0x5b5370, 0x2b2436, 0xb7aed0)
+        cel(g, ellipse(0, r * 0.12, r * 0.7, r * 0.7), body, r: r, highlight: CGPoint(x: -0.3, y: -0.2))
+        cel(g, roundRect(-r * 0.2, -r * 0.62, r * 0.4, r * 0.24, r * 0.06), Palette.stone, r: r * 0.4)
+        littleFace(g, r, y: r * 0.22)
+
+        // the spark: a gold star with a hot white middle
+        g.saveGState()
+        g.translateBy(x: r * 0.46, y: -r * 0.92)
+        g.addPath(star(r * 0.3)); g.setFillColor(Palette.gold.base.cgColor); g.fillPath()
+        g.addPath(star(r * 0.3)); g.setStrokeColor(Palette.ink.cgColor); g.setLineWidth(r * 0.06); g.setLineJoin(.round); g.strokePath()
+        g.addPath(star(r * 0.14)); g.setFillColor(UIColor.white.cgColor); g.fillPath()
+        g.restoreGState()
     }
 
     // MARK: Small bits
