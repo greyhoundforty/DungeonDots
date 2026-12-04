@@ -18,8 +18,9 @@ final class Tile {
     var rock = false
     var bomb = false        // a power-up: can't be chained, tap it to clear the 3x3 around it
     var key = false         // a power-up: can't be chained; drop it to the bottom row to open a bonus chest
+    var goo = false         // covered in slime by the slime boss: keeps its colour, but can't be chained until a neighbour clears
     /// An ordinary treasure: the only kind that can be matched, re-coloured or turned to rubble
-    var plain: Bool { !rock && !bomb && !key }
+    var plain: Bool { !rock && !bomb && !key && !goo }
     init(id: Int, type: Int) { self.id = id; self.type = type }
 }
 
@@ -37,6 +38,7 @@ struct ClearResult {
     var cracked = 0                                // how many of `removed` were rubble
     var spawned: [Spawn] = []                      // new tiles that dropped in from above
     var newBomb: Tile?                             // the bomb this clear left behind, if any
+    var cleaned: [Tile] = []                       // goo-covered treasures that just got wiped clean (they stay on the board)
     var rerolled = false                           // ensureMove had to re-colour the board
 }
 
@@ -45,6 +47,7 @@ final class Board {
     let colors: Int             // how many treasure types are in play
     let maxRocks: Int           // never more rubble than this
     let maxBombs: Int           // never more bombs waiting on the board than this
+    let maxGoo: Int             // never more goo-covered treasures than this
     /// Chance that each new treasure that drops in is a key (0 = never). At most one key is on the board at a time.
     var keyChance: Double
 
@@ -52,11 +55,12 @@ final class Board {
     private(set) var grid: [[Tile]] = []
     private var nextID = 0
 
-    init(n: Int, colors: Int, maxRocks: Int, maxBombs: Int = 3, keyChance: Double = 0) {
+    init(n: Int, colors: Int, maxRocks: Int, maxBombs: Int = 3, maxGoo: Int = 4, keyChance: Double = 0) {
         self.n = n
         self.colors = colors
         self.maxRocks = maxRocks
         self.maxBombs = maxBombs
+        self.maxGoo = maxGoo
         self.keyChance = keyChance
         grid = (0..<n).map { _ in (0..<n).map { _ in makeTile() } }
         ensureMove()
@@ -74,6 +78,7 @@ final class Board {
     var rockCount: Int { grid.joined().filter { $0.rock }.count }
     var bombCount: Int { grid.joined().filter { $0.bomb }.count }
     var keyCount: Int { grid.joined().filter { $0.key }.count }
+    var gooCount: Int { grid.joined().filter { $0.goo }.count }
 
     /// Does a chain this long earn a bomb? (Only if the board isn't already full of them.)
     func earnsBomb(chainLength: Int, needed: Int) -> Bool { chainLength >= needed && bombCount < maxBombs }
@@ -130,15 +135,28 @@ final class Board {
             }
         }
 
+        let touched = cells                          // everything the chain and its cracked rubble reached, bomb cell included
         var bomb: Tile?
         if let at = bombAt, cells.contains(at) {
             cells.removeAll { $0 == at }          // the bomb stays on the board...
             bomb = self[at]
             bomb?.bomb = true                     // ...and falls with its column like any survivor
         }
+        // Goo next to anything that cleared (the chain or the rubble it cracked) gets wiped off.
+        // Work it out BEFORE gravity moves things around. The goo-covered treasure itself stays.
+        var cleaned: [Tile] = []
+        for cell in touched {
+            for (dc, dr) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                let nb = Cell(c: cell.c + dc, r: cell.r + dr)
+                guard contains(nb), self[nb].goo else { continue }
+                self[nb].goo = false
+                cleaned.append(self[nb])
+            }
+        }
         var result = remove(cells)
         result.cracked = result.removed.filter { $0.tile.rock }.count     // rubble can't be chained, so these were all cracked
         result.newBomb = bomb
+        result.cleaned = cleaned
         return result
     }
 
@@ -191,6 +209,23 @@ final class Board {
         let cells = (0..<n).map { Cell(c: $0, r: n - 1) }.filter { self[$0].key }
         guard !cells.isEmpty else { return nil }
         return remove(cells)
+    }
+
+    // MARK: - Slime boss goo
+
+    /// The slime boss covers up to `count` ordinary treasures in goo (never over `maxGoo`, never the chain
+    /// being dragged). They can't be chained until a neighbouring clear wipes the goo off. Returns the cells covered.
+    @discardableResult
+    func addGoo(count: Int, avoiding: [Cell] = []) -> [Cell] {
+        var free: [Cell] = []
+        for c in 0..<n {
+            for r in 0..<n where grid[c][r].plain && !avoiding.contains(Cell(c: c, r: r)) { free.append(Cell(c: c, r: r)) }
+        }
+        free.shuffle()
+        let picked = Array(free.prefix(max(0, min(count, maxGoo - gooCount))))
+        for cell in picked { self[cell].goo = true }
+        ensureMove()
+        return picked
     }
 
     // MARK: - Boss rubble

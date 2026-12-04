@@ -108,6 +108,10 @@ final class Synth {
         tone(70, 0.45, .square, vol: 0.08, delay: 0.02, slideTo: 30)
         tone(1200, 0.1, .square, vol: 0.05, slideTo: 300)
     }
+    /// Goo landing on a treasure: a wet squelch
+    func splat() { tone(260, 0.16, .triangle, vol: 0.09, slideTo: 90); tone(180, 0.2, .square, vol: 0.04, delay: 0.04, slideTo: 70) }
+    /// Goo wiping off: a quick bright pop
+    func wipe() { tone(500, 0.1, .triangle, vol: 0.07, slideTo: 900) }
     /// A key turning in a lock: two rising clinks, then a sparkle
     func unlock() {
         tone(660, 0.1, .square, vol: 0.06)

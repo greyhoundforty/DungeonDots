@@ -15,6 +15,8 @@ final class Dot {
     var rock: Bool { tile.rock }
     var bomb: Bool { tile.bomb }
     var key: Bool { tile.key }
+    /// The slime-boss goo sitting on top of this treasure, if any (a child of `node` so it falls along with it)
+    private(set) var gooSprite: SKSpriteNode?
     var y: CGFloat          // the row it's DRAWN at; falls toward its real row (can start above the board)
     var vy: CGFloat = 0     // falling speed, in rows per second
     let node = SKNode()     // moves around; grows a little while it's part of your chain
@@ -27,10 +29,36 @@ final class Dot {
         node.addChild(sprite)
         refresh()
     }
+    /// Show or hide the goo to match the tile (and keep it the same size as the treasure)
+    func syncGoo() {
+        if tile.goo {
+            if gooSprite == nil {
+                let g = SKSpriteNode(texture: Art.gooTexture)
+                g.zPosition = 1
+                node.addChild(g)
+                gooSprite = g
+            }
+            // Only size it at normal scale: SpriteKit stores `size / scale` when you set size on a scaled node,
+            // which made a goo that was mid-splat shrink to 1/1.8 of its size.
+            if let g = gooSprite, g.xScale == 1, g.yScale == 1 { g.size = sprite.size }
+
+        } else if let g = gooSprite {
+            g.removeFromParent()
+            gooSprite = nil
+        }
+    }
+
+    /// The goo got wiped off: it swells, fades away, and the treasure underneath is free again
+    func wipeGoo() {
+        guard let g = gooSprite else { return }
+        gooSprite = nil
+        g.run(.sequence([.group([.scale(to: 1.4, duration: 0.25), .fadeOut(withDuration: 0.25)]), .removeFromParent()]))
+    }
     /// Swap the picture after the tile's `type`, `rock` or `bomb` changes. Bombs also bounce gently
     /// (on the node, so it doesn't fight the sprite's landing squash or the hint hop) so they read as "tap me".
     func refresh() {
         sprite.texture = key ? Art.keyTexture : (bomb ? Art.bombTexture : (rock ? Art.rockTexture : Art.itemTextures[type]))
+        syncGoo()
         if key, node.action(forKey: "key") == nil {
             // a gentle wiggle so the key stands out from the treasures
             let wiggle = SKAction.sequence([.rotate(toAngle: 0.14, duration: 0.5), .rotate(toAngle: -0.14, duration: 0.5)])
@@ -52,6 +80,7 @@ final class GameScene: SKScene {
     let stompEvery = 3           // a boss stomps after every 3rd move
     let maxRocks = 8             // never more rubble than this
     let keyChance = 0.03         // chance each new treasure is a key (one at a time); drop it to the bottom row for a bonus chest
+    let maxGoo = 4               // never more goo-covered treasures than this (the slime boss's attack)
     let bombChain = 6            // a chain this long leaves a bomb behind (tap it: clears the 3x3 around it)
     let hintDelay: TimeInterval = 5
 
@@ -239,7 +268,7 @@ final class GameScene: SKScene {
         chest?.setScale(ms * 0.9 / MonsterArt.S)
         positionBubble()
 
-        for d in dots.values { d.sprite.size = CGSize(width: dotSize, height: dotSize) }
+        for d in dots.values { d.sprite.size = CGSize(width: dotSize, height: dotSize); d.syncGoo() }
         lightLayer.layout(bx: bx, by: by, cs: cs)
         lineInk.lineWidth = cs * 0.26
         lineColor.lineWidth = cs * 0.15
@@ -300,7 +329,7 @@ final class GameScene: SKScene {
         fxLayer.removeAllChildren()
         dotLayer.removeAllChildren()
         dots = [:]
-        board = Board(n: N, colors: colors, maxRocks: maxRocks, keyChance: keyChance)
+        board = Board(n: N, colors: colors, maxRocks: maxRocks, maxGoo: maxGoo, keyChance: keyChance)
         // every dot starts above the board so they all rain down into place
         for c in 0..<N {
             for r in 0..<N { addDot(for: board.grid[c][r], y: CGFloat(r - N - 1) - CGFloat(c) * 0.3) }
@@ -344,6 +373,7 @@ final class GameScene: SKScene {
     private func addDot(for tile: Tile, y: CGFloat) -> Dot {
         let d = Dot(tile: tile, y: y)
         d.sprite.size = CGSize(width: dotSize, height: dotSize)
+        d.syncGoo()
         d.node.isHidden = true
         dotLayer.addChild(d.node)
         dots[tile.id] = d
@@ -496,11 +526,12 @@ final class GameScene: SKScene {
             return
         }
         guard state.screen == .playing, !won, settled,
-              let cell = cellAt(pointer, strict: false), !dot(cell).rock else { return }
+              let cell = cellAt(pointer, strict: false) else { return }
         if dot(cell).bomb {                      // tapping a bomb sets it off straight away
             detonate(cell)
             return
         }
+        guard dot(cell).tile.plain else { return }   // rubble, keys and goo-covered treasures can't start a chain
         path = [cell]
         loop = false
         dragging = true
@@ -533,7 +564,7 @@ final class GameScene: SKScene {
         if loop { return }                                                   // a finished square can't grow
         guard abs(cell.c - last.c) + abs(cell.r - last.r) == 1 else { return } // up/down/left/right only
         let d = dot(cell)
-        guard !d.rock, d.type == dot(last).type else { return }              // same treasure, no rubble
+        guard d.tile.plain, d.type == dot(last).type else { return }         // same treasure; never rubble, bombs, keys or goo
 
         path.append(cell)
         d.node.setScale(1.14)
@@ -641,6 +672,12 @@ final class GameScene: SKScene {
         // New treasures start above the board and fall into the gaps
         for s in result.spawned { addDot(for: s.tile, y: CGFloat(s.offset) - 0.6) }
         if result.rerolled { refreshDots() }
+        for tile in result.cleaned {
+            guard let d = dots[tile.id], let at = columnCell(of: tile) else { continue }
+            d.wipeGoo()
+            burst(at: center(at.c, CGFloat(at.r)), color: Palette.goo.base, count: 6)
+        }
+        if !result.cleaned.isEmpty { Synth.shared.wipe() }
         if let tile = result.newBomb, let d = dots[tile.id], let at = columnCell(of: tile) {
             d.refresh()                                       // swap the picture for the bomb
             d.sprite.setScale(1.6)                            // pops in big, then settles
@@ -823,6 +860,7 @@ final class GameScene: SKScene {
     /// Rubble can't be connected; clear a dot next to it to crack it.
     private func stomp() {
         guard !won, spec.boss else { return }
+        if spec.attack == .goo { slimeAttack(); return }
         shake(0.45)
         Synth.shared.roar()
         Haptics.thump()
@@ -835,6 +873,22 @@ final class GameScene: SKScene {
             burst(at: center(cell.c, CGFloat(cell.r)), color: Palette.stone.light, count: 8)
         }
         refreshDots()        // ensureMove may have re-coloured the board
+    }
+
+    /// The slime boss's turn: 2 treasures get covered in goo. Wipe it off by clearing anything next to it.
+    private func slimeAttack() {
+        shake(0.3)
+        Synth.shared.splat()
+        Haptics.thump()
+        let covered = board.addGoo(count: 2, avoiding: path)
+        for cell in covered { dot(cell).refresh() }      // shows the goo (sized while it is still at normal scale)
+        refreshDots()                                     // ensureMove may have re-coloured the board
+        for cell in covered {                             // then the splat: it lands big and settles
+            let d = dot(cell)
+            d.gooSprite?.setScale(1.8)
+            d.gooSprite?.run(.scale(to: 1, duration: 0.25))
+            burst(at: center(cell.c, CGFloat(cell.r)), color: Palette.goo.base, count: 8)
+        }
     }
 
     /// Speech bubble showing the boss's weakness as a picture + "x3" (no reading needed)

@@ -45,7 +45,7 @@ record any gap under "Version gaps" below.
 - **Palette lives in `Palette`** (`Art.swift`). Ink is `#1a0f1f`. Don't hard-code new colours in scene code.
 - **Sound is synthesized** (`Synth` in `Audio.swift`): there are no audio files. Add sounds as named methods.
 - **Tunable rules** sit as constants at the top of `GameScene` (`N`, `bossEvery`, `stompEvery`,
-  `maxRocks`, `bombChain`, `keyChance`, `hintDelay`). Monster health is in `startLevel()`.
+  `maxRocks`, `maxGoo`, `bombChain`, `keyChance`, `hintDelay`). Monster health is in `startLevel()`.
 - **The project file is generated.** Edit `project.yml`, never `DungeonDots.xcodeproj` (it's git-ignored).
 - **CLI first.** Workflows run as mise tasks in `mise.toml`. Add a task rather than documenting a manual Xcode click-path.
 
@@ -90,7 +90,7 @@ To see one: launch with `-dd-level 8` (e.g. `xcrun simctl launch <udid> dev.grey
 
 **Board model:** `Board.grid[col][row]` holds a `Tile` (type + `rock`). Row 0 is the top. The scene keeps
 a `Dot` (sprite + falling position) per tile in `dots[tile.id]`. `center(c, r)` maps to screen space.
-A tile with `rock == true` is rubble; `bomb == true` and `key == true` are power-ups (`Tile.plain` is false for them: never chained, re-coloured or turned to rubble). `Board.clear()` returns what was removed and what spawned, and the
+A tile with `rock == true` is rubble; `bomb == true` and `key == true` are power-ups, and `goo == true` is the slime boss's goo (`Tile.plain` is false for all of them: never chained, re-coloured or turned to rubble). Goo is wiped by clearing any neighbour (`ClearResult.cleaned`); the treasure under it stays. `Board.clear()` returns what was removed and what spawned, and the
 scene animates that.
 
 **Damage feedback** (`MonsterNode.setHealth`): the monster shrinks to 78% as it weakens.
@@ -156,6 +156,7 @@ JavaScript syntax check: extract the `<script>` block and run `node --check`.
 | World themes (wall, slab and torch colours change after each boss) | ✅ | ❌ |
 | Bomb power-up (chain of 6+ leaves a bomb, tap = 3×3 clear) | ✅ | ❌ |
 | Key power-up (drop it to the bottom row: bonus chest of coins) | ✅ | ❌ |
+| Slime boss goo (covers 2 treasures until a neighbour clears) | ✅ | ❌ |
 | Light-puzzle bosses (every 2nd boss: connect matching lights, each pair fires a beam) | ✅ | ❌ |
 
 ## Where the work is (start here in a new session)
