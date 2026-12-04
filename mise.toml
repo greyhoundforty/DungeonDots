@@ -13,7 +13,7 @@ xcodegen = "latest"     # if mise can't find it: brew install xcodegen
 [env]
 SCHEME = "DungeonDots"
 BUNDLE_ID = "dev.greyhoundforty.DungeonDots"
-SIM_NAME = "iPad (10th generation)"   # any simulator from `xcrun simctl list devices`
+SIM_NAME = "iPad mini (A17 Pro)"   # any simulator from `xcrun simctl list devices`
 
 [tasks.gen]
 description = "Write signing config + generate DungeonDots.xcodeproj"
@@ -33,6 +33,14 @@ depends = ["gen"]
 run = """
 xcodebuild -project DungeonDots.xcodeproj -scheme "$SCHEME" -configuration Debug \
   -destination 'generic/platform=iOS Simulator' -derivedDataPath build -quiet build
+"""
+
+[tasks.test]
+description = "Run the unit tests (Board rules) on a simulator"
+depends = ["gen"]
+run = """
+xcodebuild test -project DungeonDots.xcodeproj -scheme "$SCHEME" \
+  -destination "platform=iOS Simulator,name=$SIM_NAME" -derivedDataPath build -quiet
 """
 
 [tasks.sim]

@@ -11,10 +11,10 @@ Keep `AGENTS.md` design rules in mind: no fail state, no reading required, never
 - [ ] **Playtest on the iPad** (`dd-qgn`). Compile and install already work (`mise run device`).
   Play rooms 1–4 and a boss room on the iPad mini and fix whatever is broken.
   *Done when:* rooms 1–4 are playable, and the boss room works.
-- [ ] **Pull the board logic out of `GameScene` into a `Board` model** (`dd-1ij`) — pure Swift: grid,
+- [x] **Pull the board logic out of `GameScene` into a `Board` model** (`dd-1ij`) — pure Swift: grid,
   `findPair`, `ensureMove`, the clear/gravity steps, rubble. The scene keeps only drawing and input.
   *Done when:* `GameScene` calls `Board`, and `Board` has no SpriteKit import.
-- [ ] **Unit tests for `Board`** (`dd-mmj`, blocked by `dd-1ij`): an XCTest target in `project.yml`
+- [x] **Unit tests for `Board`** (`dd-mmj`, blocked by `dd-1ij`): an XCTest target in `project.yml`
   and a `mise run test` task. Cover: a square clears the whole colour, rubble next to a clear cracks,
   gravity refills every column, `ensureMove` always leaves a pair, rocks never exceed `maxRocks`.
 - [ ] **Parent gate + settings** (`dd-ju1`). Long-press the sound button for 2 s to open settings:
