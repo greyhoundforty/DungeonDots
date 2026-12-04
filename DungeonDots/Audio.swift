@@ -11,7 +11,11 @@ final class Synth {
 
     enum Wave { case triangle, square, saw }
 
-    var muted = false
+    var muted = false { didSet { updateMusicVolume() } }
+    /// Background music has its own switch (parents can turn it off in settings) and its own volume.
+    var musicEnabled = true { didSet { updateMusicVolume() } }
+    /// How loud the tune is next to the sound effects (0...1). Kept low: it is a background tune.
+    let musicVolume: Float = 0.3
     /// A pentatonic scale always sounds happy, in any order — perfect for random chains.
     let scale: [Double] = [523, 587, 659, 784, 880, 1047, 1175, 1319, 1568, 1760, 2093]
 
@@ -20,10 +24,17 @@ final class Synth {
     private var players: [AVAudioPlayerNode] = []   // several voices so sounds can overlap
     private var nextPlayer = 0
     private var cache: [String: AVAudioPCMBuffer] = [:]
+    private let musicPlayer = AVAudioPlayerNode()
+    private var musicBuffer: AVAudioPCMBuffer?
+    private var musicStarted = false
+    private var duckLevel: Float = 1            // 1 = full, <1 while ducked under a fanfare
+    private var duckToken = 0
 
     private init() {
         // .ambient = mixes with other audio and respects the silent switch
         try? AVAudioSession.sharedInstance().setCategory(.ambient, options: [.mixWithOthers])
+        engine.attach(musicPlayer)
+        engine.connect(musicPlayer, to: engine.mainMixerNode, format: format)
         for _ in 0..<12 {
             let p = AVAudioPlayerNode()
             engine.attach(p)
@@ -47,6 +58,7 @@ final class Synth {
             try AVAudioSession.sharedInstance().setActive(true)
             try engine.start()
             players.forEach { $0.play() }
+            if musicStarted { musicPlayer.play() }       // the engine restarted: pick the tune back up
         } catch {
             print("Audio failed to start: \(error)")
         }
@@ -95,6 +107,57 @@ final class Synth {
         return buf
     }
 
+    // MARK: Background music
+
+    /// Start the looping tune (safe to call more than once). The score is rendered off the main thread.
+    func startMusic() {
+        guard !musicStarted else { return }
+        musicStarted = true
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            let samples = MusicScore.render(sampleRate: 44_100)
+            DispatchQueue.main.async {
+                guard let self,
+                      let buf = AVAudioPCMBuffer(pcmFormat: self.format, frameCapacity: AVAudioFrameCount(samples.count)),
+                      let data = buf.floatChannelData?[0] else { return }
+                buf.frameLength = AVAudioFrameCount(samples.count)
+                for (i, s) in samples.enumerated() { data[i] = s }
+                self.musicBuffer = buf
+                self.wake()
+                self.musicPlayer.scheduleBuffer(buf, at: nil, options: .loops, completionHandler: nil)
+                self.updateMusicVolume()
+                if self.engine.isRunning { self.musicPlayer.play() }
+            }
+        }
+    }
+
+    private func updateMusicVolume() {
+        musicPlayer.volume = (muted || !musicEnabled) ? 0 : musicVolume * duckLevel
+    }
+
+    /// Dip the tune under a fanfare (or any big sound), then bring it back up smoothly.
+    func duckMusic(for seconds: Double, to level: Float = 0.15) {
+        duckToken += 1
+        let token = duckToken
+        duckLevel = level
+        updateMusicVolume()
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { [weak self] in
+            guard let self, self.duckToken == token else { return }   // a later duck took over
+            self.rampDuck(to: 1, over: 0.8, token: token)
+        }
+    }
+
+    private func rampDuck(to target: Float, over seconds: Double, token: Int) {
+        let steps = 16
+        let start = duckLevel
+        for i in 1...steps {
+            DispatchQueue.main.asyncAfter(deadline: .now() + seconds * Double(i) / Double(steps)) { [weak self] in
+                guard let self, self.duckToken == token else { return }
+                self.duckLevel = start + (target - start) * Float(i) / Float(steps)
+                self.updateMusicVolume()
+            }
+        }
+    }
+
     // MARK: Named sounds
 
     func note(_ i: Int) { tone(scale[min(max(i, 0), scale.count - 1)], 0.16) }
@@ -133,6 +196,7 @@ final class Synth {
     func crumble() { tone(300, 0.12, .square, vol: 0.05, slideTo: 120) }
     func roar() { tone(130, 0.55, .saw, vol: 0.12, slideTo: 55); tone(98, 0.55, .square, vol: 0.06, delay: 0.05, slideTo: 45) }
     func fanfare(delay: Double = 0) {
+        duckMusic(for: 1.4 + delay)            // the tune steps back so the fanfare shines
         for (n, k) in [0, 2, 4, 5, 7, 10].enumerated() { tone(scale[k], 0.3, vol: 0.16, delay: delay + Double(n) * 0.1) }
     }
 }
