@@ -1,0 +1,6 @@
+// Signing for running on a real iPhone/iPad.
+// Your Apple Team ID lives in Local.xcconfig (git-ignored), which `mise run gen` writes
+// from the DEVELOPMENT_TEAM env var. If it's missing, pick a team in Xcode's
+// Signing & Capabilities tab instead.
+CODE_SIGN_STYLE = Automatic
+#include? "Local.xcconfig"

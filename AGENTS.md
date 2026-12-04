@@ -84,10 +84,17 @@ mise install                 # xcodegen
 mise run gen                 # write Config/Local.xcconfig from $DEVELOPMENT_TEAM + generate project
 mise run build               # compile for the simulator (use this to verify changes)
 mise run sim                 # build, install, launch in the iPad simulator ($SIM_NAME)
-DEVICE="Ryan's iPad" mise run device
+DEVICE=helio mise run device # build, install, launch on the paired iPad mini (unlock it first)
 mise run open                # open in Xcode
 mise run clean
 ```
+
+**Signing:** the Team ID lives in `mise.local.toml` (git-ignored, read by mise as `$DEVELOPMENT_TEAM`).
+`mise run gen` rewrites `Config/Local.xcconfig` from that value, so if the variable is missing the team
+is blank and device signing fails. Don't hard-code the Team ID anywhere that's committed.
+`DEVICE` is a name from `xcrun devicectl list devices` (this Mac: `helio`, an iPad mini A17 Pro).
+
+`mise run test` is planned (`dd-mmj`) and doesn't exist yet.
 
 To check the web version, open `web/index.html` in a browser (it needs no server). A quick
 JavaScript syntax check: extract the `<script>` block and run `node --check`.
@@ -102,9 +109,13 @@ JavaScript syntax check: extract the `<script>` block and run `node --check`.
 
 ## Known state and gotchas
 
-- **The native app has not been built on a Mac yet.** It was written on Linux, syntax-checked, and
-  type-checked against stubbed Apple APIs. Expect a few small API fixes on the first real
-  `xcodebuild`, and fix them before stacking features.
+- **The native app builds, installs and launches on the iPad mini** (`DEVICE=helio mise run device`,
+  Xcode 27.2, 2026-12-04). The first build needed no code changes. Gameplay on the device is
+  **not yet verified** (`dd-qgn`). Until it is, treat the rules as unproven.
+- A launch fails with "device was not, or could not be, unlocked" if the iPad is locked. Unlock it
+  and rerun, or just retry the `devicectl … launch` step.
+- `xcodebuild` prints "Supported platforms for the buildables in the current scheme is empty" on
+  every device deploy (`dd-5un`). The deploy still succeeds.
 - `SKCropNode` is used for the eye irises and the heart fill. Masks use alpha.
 - The particle stars are white with an ink outline and are tinted by `particleColorBlendFactor = 1`.
 - Audio uses the `.ambient` category, so it obeys the silent switch (a deliberate choice).
@@ -119,6 +130,22 @@ JavaScript syntax check: extract the `<script>` block and run `node --check`.
 | Boss rooms (crown, weakness ×3, stomp rubble) | ✅ | ✅ |
 | iPad landscape layout | ✅ | ❌ portrait only |
 | Haptics | ✅ (iPhone) | ❌ |
+
+## Where the work is (start here in a new session)
+
+- **Tasks live in beads (`bd`)**, prefix `dd-`. Don't keep TODO lists in markdown. `ROADMAP.md` is a
+  readable snapshot with bead IDs, so check `bd` for the live state.
+- **Start:** `bd prime`, then `bd ready`. Claim work with `bd update <id> --claim`, finish with `bd close <id>`.
+- **Git:** `origin` is `git@github.com:greyhoundforty/DungeonDots.git`. Beads syncs through a Dolt remote
+  on that git remote (`bd dolt push`). Nothing has been pushed yet. The one local commit (`af69def`,
+  "bd init") holds the beads files and the beads blocks in this file.
+- **Profile:** conservative. Don't commit, push or sync unless the user asks. Report the exact commands instead.
+
+**Next up, in order** (details and "done when" in `ROADMAP.md`):
+1. `dd-qgn` Playtest rooms 1–4 and a boss room on the iPad mini.
+2. `dd-1ij` Extract the `Board` model from `GameScene`, then `dd-mmj` tests for it (add `mise run test`).
+3. `dd-ju1` Parent gate and settings.
+4. Then the P2 items: dungeon map (`dd-g52`) → sticker book (`dd-2m5`), power-ups, boss attacks, music.
 
 <!-- BEGIN BEADS INTEGRATION v:1 profile:minimal hash:1105d646 -->
 ## Beads Issue Tracker

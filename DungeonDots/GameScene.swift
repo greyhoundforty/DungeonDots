@@ -1,0 +1,792 @@
+//  GameScene.swift
+//  The game itself: the board, dragging chains, gravity, the monster fight and boss rooms.
+//
+//  SpriteKit coordinates: (0, 0) is the BOTTOM-left of the screen and y grows UP.
+//  The board's row 0 is the TOP row, so `center(c, r)` flips rows into screen y.
+
+import SpriteKit
+import SwiftUI
+
+/// One treasure (or rubble) on the board.
+final class Dot {
+    var type: Int
+    var rock = false
+    var y: CGFloat          // the row it's DRAWN at; falls toward its real row (can start above the board)
+    var vy: CGFloat = 0     // falling speed, in rows per second
+    let node = SKNode()     // moves around; grows a little while it's part of your chain
+    let sprite: SKSpriteNode   // the picture; squashes on landing and hops for hints
+
+    init(type: Int, y: CGFloat) {
+        self.type = type
+        self.y = y
+        sprite = SKSpriteNode(texture: Art.itemTextures[type])
+        node.addChild(sprite)
+    }
+    /// Swap the picture after `type` or `rock` changes
+    func refresh() { sprite.texture = rock ? Art.rockTexture : Art.itemTextures[type] }
+}
+
+/// A board position: column c (0 = left), row r (0 = top)
+struct Cell: Equatable { let c: Int; let r: Int }
+
+final class GameScene: SKScene {
+    let state: GameState
+
+    // Rules you might want to tweak
+    let N = 6                    // board is N x N
+    let bossEvery = 4            // every 4th room is a boss
+    let stompEvery = 3           // a boss stomps after every 3rd move
+    let maxRocks = 8             // never more rubble than this
+    let hintDelay: TimeInterval = 5
+
+    // Layers, back to front. `world` holds them all so screen shake moves everything.
+    private let world = SKNode()
+    private let bgNode = SKSpriteNode()
+    private let torchLayer = SKNode()
+    private let monsterLayer = SKNode()
+    private let hudLayer = SKNode()
+    private let boardNode = SKSpriteNode()
+    private let flashNode = SKShapeNode()
+    private let lineInk = SKShapeNode(), lineColor = SKShapeNode()
+    private let dotLayer = SKNode()
+    private let fxLayer = SKNode()
+
+    // Layout (worked out in layout() for the current screen)
+    private var bx: CGFloat = 0, by: CGFloat = 0     // board's bottom-left corner
+    private var bs: CGFloat = 300, cs: CGFloat = 50  // board size, cell size
+    private var mx: CGFloat = 0, my: CGFloat = 0, ms: CGFloat = 60   // monster centre + size
+    private var hpW: CGFloat = 200, hpH: CGFloat = 20, hpY: CGFloat = 0
+    private var torchSpread: CGFloat = 100
+    private var boardTop: CGFloat { by + bs }
+    private var dotSize: CGFloat { cs * 0.86 }
+
+    // Game state
+    private var grid: [[Dot?]] = []            // grid[col][row]; nil only for a moment while clearing
+    private var path: [Cell] = []
+    private var loop = false, dragging = false
+    private var pointer = CGPoint.zero
+    private var colors = 3
+    private var spec = MonsterSpec.all[0]
+    private var monster: MonsterNode?
+    private var chest: SKNode?
+    private var bubble: SKNode?
+    private var hp = 10, maxHp = 10
+    private var shownHp: CGFloat = 10          // health bar slides toward hp smoothly
+    private var won = false
+    private var moves = 0
+    private var idle: TimeInterval = 0
+    private var lastTime: TimeInterval = 0
+    private var hint: [Cell]?
+
+    // Health bar pieces
+    // Health hearts: each heart is an empty heart with a full heart on top, cropped by a
+    // mask that shrinks from the top down, so hearts visibly drain as the monster gets hurt.
+    private let heartRow = SKNode()
+    private var hearts: [(node: SKNode, mask: SKSpriteNode)] = []
+    private var heartsLeft = 0                 // hearts that still have some red in them
+    private var heartCount: Int { spec.boss ? 7 : 5 }
+    private var torches: [SKNode] = []
+    private var drawnSize = CGSize.zero      // screen size the wall was last drawn for
+    private var drawnBoard: CGFloat = 0      // board size the slab was last drawn for
+
+    // MARK: - Setup
+
+    init(state: GameState) {
+        self.state = state
+        super.init(size: CGSize(width: 390, height: 844))    // SpriteView resizes us right away
+        scaleMode = .resizeFill
+        anchorPoint = .zero
+        backgroundColor = UIColor(hex: 0x17111f)
+
+        addChild(world)
+        let layers: [SKNode] = [bgNode, torchLayer, monsterLayer, hudLayer, boardNode, flashNode,
+                                lineInk, lineColor, dotLayer, fxLayer]
+        for (i, layer) in layers.enumerated() {
+            layer.zPosition = CGFloat(i)
+            world.addChild(layer)
+        }
+        bgNode.anchorPoint = .zero
+
+        flashNode.lineWidth = 0
+        flashNode.alpha = 0
+        for line in [lineInk, lineColor] {
+            line.lineCap = .round
+            line.lineJoin = .round
+        }
+        lineInk.strokeColor = Palette.ink
+
+        hudLayer.addChild(heartRow)
+
+        for _ in 0..<2 {
+            let t = makeTorch()
+            torchLayer.addChild(t)
+            torches.append(t)
+        }
+        startLevel(intro: false)    // build the board behind the start card
+    }
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    override func didChangeSize(_ oldSize: CGSize) {
+        layout()
+    }
+
+    // MARK: - Layout
+
+    /// Fit everything to the current screen. Portrait: monster above the board.
+    /// Landscape (iPad on its side): monster on the left, board on the right.
+    func layout() {
+        guard size.width > 50, size.height > 50 else { return }
+        let W = size.width, H = size.height, ins = state.insets
+        let top = ins.top + 64                  // room for the SwiftUI title bar
+        let bottom = max(18, ins.bottom + 10)
+        hpH = max(28, min(46, H * 0.042))      // height of the heart row
+
+        if W > H * 1.15 {
+            bs = min(H - top - bottom, W * 0.52, 680)
+            cs = bs / CGFloat(N)
+            bx = W - bs - max(32, ins.trailing + 24)
+            by = bottom + (H - top - bottom - bs) / 2
+            let left = max(32, ins.leading + 24)
+            let areaW = bx - left - cs * 0.5
+            mx = left + areaW / 2
+            hpW = min(areaW * 0.75, 340)
+            my = by + bs * 0.56
+            hpY = my - min(areaW * 0.24, 150) * 1.05 - 24
+            ms = max(30, min(areaW * 0.24, (H - top - my) / 1.55, (my - hpY - hpH) / 1.05, 150))
+            torchSpread = min(ms * 2.1, areaW / 2 - 20)
+        } else {
+            bs = min(W * 0.88, H * 0.58, 680)
+            cs = bs / CGFloat(N)
+            bx = (W - bs) / 2
+            by = bottom
+            hpW = min(W * 0.62, 340)
+            hpY = boardTop + cs * 0.22 + 16 + hpH / 2
+            let low = hpY + hpH / 2 + 12            // monster's feet go above the health bar
+            let avail = H - top - low
+            ms = max(28, min(avail / 2.5, W * 0.2, 140))
+            my = low + ms * 1.0 + max(0, (avail - ms * 2.45) / 2)
+            torchSpread = W * 0.4
+        }
+
+        // Redraw the wall and slab only when the screen size actually changed (rotation),
+        // not every time a room starts — they're the biggest pictures in the game.
+        let pad = cs * 0.18, slab = bs + pad * 2
+        if size != drawnSize {
+            drawnSize = size
+            bgNode.texture = Art.bricks(CGSize(width: W + 24, height: H + 24))   // extra edge for shaking
+        }
+        if bs != drawnBoard {
+            drawnBoard = bs
+            boardNode.texture = Art.boardSlab(side: slab, cell: cs, pad: pad, n: N)
+        }
+        bgNode.size = CGSize(width: W + 24, height: H + 24)
+        bgNode.position = CGPoint(x: -12, y: -12)
+
+        boardNode.size = CGSize(width: slab, height: slab)
+        boardNode.position = CGPoint(x: bx + bs / 2, y: by + bs / 2)
+        flashNode.path = Art.roundRect(bx - pad, by - pad, slab, slab, cs * 0.32)
+
+        layoutHearts()
+
+        let ts = max(12, ms * 0.32) / Art.torchS
+        for (i, t) in torches.enumerated() {
+            t.setScale(ts)
+            t.position = CGPoint(x: mx + (i == 0 ? -torchSpread : torchSpread), y: my + ms * 0.15)
+        }
+
+        monster?.position = CGPoint(x: mx, y: my)
+        monster?.setScale(monsterScale)
+        chest?.position = CGPoint(x: mx, y: my - ms * 0.2)
+        chest?.setScale(ms * 0.9 / MonsterArt.S)
+        positionBubble()
+
+        for c in 0..<grid.count {
+            for r in 0..<N { if let d = grid[c][r] { d.sprite.size = CGSize(width: dotSize, height: dotSize) } }
+        }
+        lineInk.lineWidth = cs * 0.26
+        lineColor.lineWidth = cs * 0.15
+        updateLine()
+    }
+
+    private var monsterScale: CGFloat { ms / MonsterArt.S * (spec.boss ? 1.15 : 1) }
+
+    /// Screen position of column c, row r (r can be fractional while falling)
+    private func center(_ c: Int, _ r: CGFloat) -> CGPoint {
+        CGPoint(x: bx + cs * (CGFloat(c) + 0.5), y: boardTop - cs * (r + 0.5))
+    }
+
+    // MARK: - Levels
+
+    func startLevel(intro: Bool = true) {
+        let room = state.level
+        colors = room == 1 ? 3 : (room < 4 ? 4 : 5)     // room 1 is extra easy: only 3 treasure types
+        spec = MonsterSpec.forRoom(room, bossEvery: bossEvery)
+        if spec.boss { spec.weak = Int.random(in: 0..<colors) }   // the treasure this boss hates
+        maxHp = Int((Double(12 + room * 6) * (spec.boss ? 1.5 : 1)).rounded())
+        hp = maxHp
+        shownHp = CGFloat(hp)
+        buildHearts()
+        won = false; moves = 0; idle = 0
+        path = []; loop = false; dragging = false; hint = nil
+
+        fxLayer.removeAllChildren()
+        dotLayer.removeAllChildren()
+        // every dot starts above the board so they all rain down into place
+        grid = (0..<N).map { c in
+            (0..<N).map { r in makeDot(y: CGFloat(r - N - 1) - CGFloat(c) * 0.3) }
+        }
+        ensureMove()
+
+        monster?.removeFromParent()
+        chest?.removeFromParent(); chest = nil
+        bubble?.removeFromParent(); bubble = nil
+        let m = MonsterNode(spec: spec)
+        monsterLayer.addChild(m)
+        monster = m
+        if spec.boss {
+            let b = makeBubble()
+            hudLayer.addChild(b)
+            bubble = b
+        }
+        state.enterRoom(spec)
+        layout()
+
+        guard intro else { return }
+        state.showReset = false
+        state.screen = .playing
+        if spec.boss {
+            showBanner("BOSS!")
+            shake(0.5)
+            Haptics.thump()
+            run(.sequence([.wait(forDuration: 0.2), .run { Synth.shared.roar() }]))
+        }
+    }
+
+    private func makeDot(y: CGFloat) -> Dot {
+        let d = Dot(type: Int.random(in: 0..<colors), y: y)
+        d.sprite.size = CGSize(width: dotSize, height: dotSize)
+        d.node.isHidden = true
+        dotLayer.addChild(d.node)
+        return d
+    }
+
+    private func dot(_ cell: Cell) -> Dot { grid[cell.c][cell.r]! }
+
+    /// Have all the dots landed?
+    private var settled: Bool {
+        for c in 0..<N { for r in 0..<N where grid[c][r]!.y != CGFloat(r) { return false } }
+        return true
+    }
+
+    /// Two neighbouring matching dots (not rubble), if there are any
+    private func findPair() -> [Cell]? {
+        func match(_ a: Dot, _ b: Dot) -> Bool { !a.rock && !b.rock && a.type == b.type }
+        for c in 0..<N {
+            for r in 0..<N {
+                if c < N - 1, match(grid[c][r]!, grid[c + 1][r]!) { return [Cell(c: c, r: r), Cell(c: c + 1, r: r)] }
+                if r < N - 1, match(grid[c][r]!, grid[c][r + 1]!) { return [Cell(c: c, r: r), Cell(c: c, r: r + 1)] }
+            }
+        }
+        return nil
+    }
+
+    /// Make sure he's never stuck: re-roll the treasures until a move exists
+    private func ensureMove() {
+        while findPair() == nil {
+            for col in grid { for d in col where !(d?.rock ?? true) { d!.type = Int.random(in: 0..<colors); d!.refresh() } }
+        }
+    }
+
+    // MARK: - Frame update
+
+    override func update(_ currentTime: TimeInterval) {
+        let dt = lastTime == 0 ? 1.0 / 60 : min(0.05, currentTime - lastTime)
+        lastTime = currentTime
+        idle += dt
+
+        // Falling: speed up until a dot reaches its row, then a little squash on landing
+        for c in 0..<grid.count {
+            for r in 0..<N {
+                guard let d = grid[c][r] else { continue }
+                let target = CGFloat(r)
+                if d.y < target {
+                    d.vy += CGFloat(dt) * 45
+                    d.y = min(target, d.y + d.vy * CGFloat(dt))
+                    if d.y == target {
+                        d.vy = 0
+                        d.sprite.run(.sequence([.scaleX(to: 1.15, y: 0.8, duration: 0.06), .scale(to: 1, duration: 0.12)]))
+                    }
+                }
+                d.node.position = center(c, d.y)
+                d.node.isHidden = d.y < -0.6       // still above the board
+            }
+        }
+
+        shownHp += (CGFloat(hp) - shownHp) * min(1, CGFloat(dt) * 10)
+        updateHearts()
+
+        // Hint: after a few quiet seconds, two matching dots start hopping
+        if hint == nil, idle > hintDelay, !dragging, !won, state.screen == .playing, settled, let pair = findPair() {
+            hint = pair
+            let hop = SKAction.sequence([.scale(to: 1.15, duration: 0.15), .scale(to: 1, duration: 0.15)])
+            for cell in pair { dot(cell).sprite.run(.repeatForever(hop), withKey: "hint") }
+        }
+
+        monster?.look(at: pointer)
+    }
+
+    private func clearHint() {
+        for cell in hint ?? [] {
+            guard let d = grid[cell.c][cell.r] else { continue }
+            d.sprite.removeAction(forKey: "hint")
+            d.sprite.setScale(1)
+        }
+        hint = nil
+    }
+
+    // MARK: - Health hearts
+
+    private func buildHearts() {
+        heartRow.removeAllChildren()
+        hearts = []
+        for _ in 0..<heartCount {
+            let node = SKNode()
+            node.addChild(SKSpriteNode(texture: Art.emptyHeartTexture))
+            let mask = SKSpriteNode(color: .white, size: CGSize(width: 60, height: 60))
+            mask.anchorPoint = CGPoint(x: 0.5, y: 0)        // grows up from the bottom...
+            mask.position = CGPoint(x: 0, y: -30)           // ...so shrinking it drains from the top
+            let crop = SKCropNode()
+            crop.maskNode = mask
+            crop.addChild(SKSpriteNode(texture: Art.heartTexture))
+            node.addChild(crop)
+            heartRow.addChild(node)
+            hearts.append((node, mask))
+        }
+        heartsLeft = heartCount
+        layoutHearts()
+    }
+
+    /// Lay the hearts out in a centred row that fits the space under the monster
+    private func layoutHearts() {
+        guard !hearts.isEmpty else { return }
+        let size = min(hpH, hpW / (CGFloat(hearts.count) * 1.1))
+        let gap = size * 1.1
+        let x0 = mx - gap * CGFloat(hearts.count - 1) / 2
+        for (i, h) in hearts.enumerated() {
+            h.node.position = CGPoint(x: x0 + gap * CGFloat(i), y: hpY)
+            h.node.setScale(size / 44)                      // the heart drawing is about 44pt wide
+        }
+    }
+
+    /// Every frame: fill each heart according to the (smoothly sliding) health
+    private func updateHearts() {
+        let perHeart = CGFloat(maxHp) / CGFloat(max(1, hearts.count))
+        for (i, h) in hearts.enumerated() {
+            let fill = min(1, max(0, shownHp / perHeart - CGFloat(i)))   // 0 = empty, 1 = full
+            h.mask.yScale = fill
+        }
+    }
+
+    /// After a bonk: if any hearts just ran out, pop them so it's obvious
+    private func popEmptiedHearts() {
+        let perHeart = Double(maxHp) / Double(max(1, hearts.count))
+        let left = Int((Double(hp) / perHeart).rounded(.up))
+        guard left < heartsLeft else { return }
+        for i in left..<heartsLeft where i < hearts.count {
+            let node = hearts[i].node
+            let k = node.xScale
+            node.run(.sequence([.scale(to: k * 1.5, duration: 0.08), .scale(to: k, duration: 0.2)]))
+            burst(at: node.position, color: Palette.items[0].base, count: 8)
+        }
+        heartsLeft = left
+    }
+
+    // MARK: - Touch: drag to connect
+
+    /// Which cell is under a point? strict = the finger must be near the dot's middle,
+    /// so a sloppy diagonal swipe doesn't grab the wrong neighbour.
+    private func cellAt(_ p: CGPoint, strict: Bool) -> Cell? {
+        let c = Int(floor((p.x - bx) / cs)), r = Int(floor((boardTop - p.y) / cs))
+        guard c >= 0, r >= 0, c < N, r < N else { return nil }
+        if strict {
+            let m = center(c, CGFloat(r))
+            if hypot(p.x - m.x, p.y - m.y) > cs * 0.44 { return nil }
+        }
+        return Cell(c: c, r: r)
+    }
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        guard let t = touches.first else { return }
+        pointer = t.location(in: world)
+        idle = 0
+        clearHint()
+        Synth.shared.wake()
+        guard state.screen == .playing, !won, settled,
+              let cell = cellAt(pointer, strict: false), !dot(cell).rock else { return }
+        path = [cell]
+        loop = false
+        dragging = true
+        dot(cell).node.setScale(1.14)
+        Synth.shared.note(0)
+        Haptics.tick()
+        updateLine()
+    }
+
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
+        guard let t = touches.first else { return }
+        pointer = t.location(in: world)
+        guard dragging, let last = path.last else { return }
+        defer { updateLine() }
+        guard let cell = cellAt(pointer, strict: true), cell != last else { return }
+
+        // Going backwards un-picks the last dot
+        if path.count >= 2, cell == path[path.count - 2] {
+            let removed = path.removeLast()
+            if !path.contains(removed) { dot(removed).node.setScale(1) }
+            loop = false
+            Synth.shared.note(path.count - 1)
+            return
+        }
+        if loop { return }                                                   // a finished square can't grow
+        guard abs(cell.c - last.c) + abs(cell.r - last.r) == 1 else { return } // up/down/left/right only
+        let d = dot(cell)
+        guard !d.rock, d.type == dot(last).type else { return }              // same treasure, no rubble
+
+        path.append(cell)
+        d.node.setScale(1.14)
+        Haptics.tick()
+        if path.dropLast(2).contains(cell) {                                 // back to an earlier dot = SQUARE!
+            loop = true
+            Synth.shared.loopChord()
+        } else {
+            Synth.shared.note(path.count - 1)
+        }
+    }
+
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) { release() }
+
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
+        for cell in path { grid[cell.c][cell.r]?.node.setScale(1) }
+        path = []; loop = false; dragging = false
+        updateLine()
+    }
+
+    private func release() {
+        guard dragging else { return }
+        dragging = false
+        for cell in path { dot(cell).node.setScale(1) }
+        let chain = path, wasLoop = loop
+        path = []; loop = false
+        updateLine()
+
+        if wasLoop {
+            // a square grabs EVERY treasure of that colour on the board
+            let t = dot(chain[0]).type
+            var all: [Cell] = []
+            for c in 0..<N { for r in 0..<N where !grid[c][r]!.rock && grid[c][r]!.type == t { all.append(Cell(c: c, r: r)) } }
+            flash(Palette.items[t].base)
+            clear(all)
+        } else if chain.count >= 2 {
+            clear(chain)
+        } else {
+            return       // a single tap isn't a move
+        }
+        moves += 1
+        if spec.boss && moves % stompEvery == 0 {
+            run(.sequence([.wait(forDuration: 0.7), .run { [weak self] in self?.stomp() }]))
+        }
+    }
+
+    /// The chain line: an ink line underneath a coloured line, plus a stretch to your finger
+    private func updateLine() {
+        guard let first = path.first, let d = grid[first.c][first.r] else {
+            lineInk.path = nil; lineColor.path = nil; return
+        }
+        let p = CGMutablePath()
+        for (i, cell) in path.enumerated() {
+            let q = center(cell.c, CGFloat(cell.r))
+            i == 0 ? p.move(to: q) : p.addLine(to: q)
+        }
+        if dragging && !loop { p.addLine(to: pointer) }
+        lineInk.path = p
+        lineColor.path = p
+        lineColor.strokeColor = Palette.items[d.type].base
+    }
+
+    // MARK: - Clearing
+
+    private func clear(_ chosen: [Cell]) {
+        // Rubble touching (up/down/left/right) any cleared dot cracks open too
+        var cells = chosen
+        for cell in chosen {
+            for (dc, dr) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                let n = Cell(c: cell.c + dc, r: cell.r + dr)
+                guard n.c >= 0, n.c < N, n.r >= 0, n.r < N,
+                      let nd = grid[n.c][n.r], nd.rock, !cells.contains(n) else { continue }
+                cells.append(n)
+            }
+        }
+        if cells.count > chosen.count { Synth.shared.crumble() }
+
+        var order = 0
+        for cell in cells {
+            guard let d = grid[cell.c][cell.r] else { continue }   // a square visits one cell twice
+            let p = center(cell.c, CGFloat(cell.r))
+            let t = d.rock ? -1 : d.type
+            burst(at: p, color: d.rock ? Palette.stone.light : Palette.items[t].base, count: 7)
+            fly(type: t, from: p, delay: Double(order) * 0.07)   // one after another = rapid bonks
+            d.node.removeFromParent()
+            grid[cell.c][cell.r] = nil
+            order += 1
+        }
+
+        // Gravity: in each column keep the survivors and add new treasures above to fill the gaps
+        for c in 0..<N {
+            let keep = grid[c].compactMap { $0 }
+            let missing = N - keep.count
+            let fresh: [Dot?] = (0..<missing).map { i in makeDot(y: CGFloat(i - missing) - 0.6) }
+            grid[c] = fresh + keep.map { Optional($0) }
+        }
+        ensureMove()
+        Synth.shared.chime()
+        Haptics.pop()
+    }
+
+    /// Send a treasure flying in an arc up to the monster; it bonks when it lands
+    private func fly(type t: Int, from start: CGPoint, delay: TimeInterval) {
+        let s = SKSpriteNode(texture: t < 0 ? Art.rockTexture : Art.itemTextures[t])
+        s.size = CGSize(width: dotSize, height: dotSize)
+        s.position = start
+        s.zPosition = 5
+        fxLayer.addChild(s)
+        let end = CGPoint(x: mx, y: my)
+        let control = CGPoint(x: (start.x + end.x) / 2 + (start.x < end.x ? -80 : 80), y: max(start.y, end.y) + 60)
+        let arc = CGMutablePath()
+        arc.move(to: start)
+        arc.addQuadCurve(to: end, control: control)
+        let follow = SKAction.follow(arc, asOffset: false, orientToPath: false, duration: 0.45)
+        let shrink = SKAction.scale(to: 0.5, duration: 0.45)
+        follow.timingMode = .easeIn; shrink.timingMode = .easeIn
+        s.run(.sequence([
+            .wait(forDuration: delay),
+            .group([follow, shrink]),
+            .run { [weak self] in
+                guard let self else { return }
+                self.bonk(self.spec.boss && t == self.spec.weak ? 3 : 1)
+            },
+            .removeFromParent(),
+        ]))
+    }
+
+    /// dmg = how many bonks this hit is worth (3 for the boss's weakness)
+    private func bonk(_ dmg: Int) {
+        guard !won, let m = monster else { return }
+        hp = max(0, hp - dmg)
+        m.hit()
+        m.setHealth(CGFloat(hp) / CGFloat(maxHp))      // bandages, worried face, dizzy stars, shrinking
+        popEmptiedHearts()
+        Synth.shared.hit()
+        let top = CGPoint(x: mx, y: my + ms * 0.2)
+        if dmg > 1 {
+            Synth.shared.zing()
+            Haptics.thump()
+            shake(0.15)
+            burst(at: top, color: Palette.gold.base, count: 3 * dmg, power: 1.4)
+        } else {
+            burst(at: top, color: .white, count: 3)
+        }
+        if hp == 0 { win() }
+    }
+
+    private func win() {
+        won = true
+        let beat = spec
+        bubble?.run(.sequence([.fadeOut(withDuration: 0.2), .removeFromParent()]))
+        bubble = nil
+        state.level += 1
+        let next = MonsterSpec.forRoom(state.level, bossEvery: bossEvery)
+        run(.sequence([
+            .wait(forDuration: 0.3),
+            .run { [weak self] in
+                guard let self else { return }
+                let at = CGPoint(x: self.mx, y: self.my)
+                for k in 0..<(beat.boss ? 4 : 2) {
+                    self.burst(at: at, color: k % 2 == 0 ? beat.tone.base : Palette.gold.base, count: 22, power: 2)
+                }
+                self.monster?.poof()
+                self.monster = nil
+                self.showChest(crown: beat.boss)
+                Synth.shared.fanfare()
+                if beat.boss { Synth.shared.fanfare(delay: 0.45) }
+                Haptics.success()
+            },
+            .wait(forDuration: 1.4),
+            .run { [weak self] in self?.state.roomCleared(beat: beat, next: next) },
+        ]))
+    }
+
+    // MARK: - Boss stuff
+
+    /// Every few moves the boss stomps and 2 dots turn into rubble.
+    /// Rubble can't be connected; clear a dot next to it to crack it.
+    private func stomp() {
+        guard !won, spec.boss else { return }
+        shake(0.45)
+        Synth.shared.roar()
+        Haptics.thump()
+        let rocks = grid.joined().filter { $0?.rock ?? false }.count
+        var free: [Cell] = []
+        for c in 0..<N {
+            for r in 0..<N where !grid[c][r]!.rock && !path.contains(Cell(c: c, r: r)) { free.append(Cell(c: c, r: r)) }
+        }
+        free.shuffle()
+        for cell in free.prefix(max(0, min(2, maxRocks - rocks))) {
+            let d = dot(cell)
+            d.rock = true
+            d.refresh()
+            d.sprite.setScale(1.7)                       // pops in big, then settles
+            d.sprite.run(.scale(to: 1, duration: 0.25))
+            burst(at: center(cell.c, CGFloat(cell.r)), color: Palette.stone.light, count: 8)
+        }
+        ensureMove()
+    }
+
+    /// Speech bubble showing the boss's weakness as a picture + "x3" (no reading needed)
+    private func makeBubble() -> SKNode {
+        let node = SKNode()
+        let r: CGFloat = 40
+        node.addChild(SKSpriteNode(texture: Art.bubble(r)))
+        let item = SKSpriteNode(texture: Art.itemTextures[spec.weak])
+        item.size = CGSize(width: r * 1.2, height: r * 1.2)
+        item.position = CGPoint(x: -r * 0.38, y: 0)
+        node.addChild(item)
+        let x3 = SKSpriteNode(texture: Art.label("x3", size: r * 0.62, fill: UIColor(hex: 0xd63a3a), outline: 0))
+        x3.position = CGPoint(x: r * 0.5, y: 0)
+        node.addChild(x3)
+        let grow = SKAction.scale(by: 1.06, duration: 0.3), shrinkBack = grow.reversed()
+        node.run(.repeatForever(.sequence([grow, shrinkBack])))
+        return node
+    }
+
+    private func positionBubble() {
+        guard let b = bubble else { return }
+        let k = max(0.7, ms / 90)                    // scale with the monster
+        b.setScale(k)
+        let halfW = 40 * 1.45 * k
+        b.position = CGPoint(x: min(size.width - halfW - 6, mx + ms * 1.5), y: my + ms * 0.85)
+    }
+
+    /// Big "BOSS!" that zooms in and fades
+    private func showBanner(_ text: String) {
+        let s = SKSpriteNode(texture: Art.label(text, size: min(96, size.width * 0.2), fill: UIColor(hex: 0xff5a3c), outline: 7))
+        s.position = CGPoint(x: bx + bs / 2, y: by + bs * 0.7)
+        s.zRotation = 0.06
+        s.zPosition = 20
+        s.setScale(0.3)
+        fxLayer.addChild(s)
+        let pop = SKAction.scale(to: 1.1, duration: 0.2)
+        pop.timingMode = .easeOut
+        s.run(.sequence([pop, .group([.scale(to: 1.3, duration: 1.4), .sequence([.wait(forDuration: 1.0), .fadeOut(withDuration: 0.4)])]), .removeFromParent()]))
+    }
+
+    // MARK: - Effects
+
+    /// Burst of little cel stars. They're white stars tinted to `color` (the ink outline stays dark).
+    private func burst(at p: CGPoint, color: UIColor, count: Int, power: CGFloat = 1) {
+        let e = SKEmitterNode()
+        e.particleTexture = Art.starTexture
+        e.particleBirthRate = 4000
+        e.numParticlesToEmit = count
+        e.particleLifetime = 0.7
+        e.particleLifetimeRange = 0.25
+        e.emissionAngleRange = .pi * 2
+        e.particleSpeed = 220 * power
+        e.particleSpeedRange = 160 * power
+        e.yAcceleration = -900
+        e.particleAlphaSpeed = -1.3
+        e.particleScale = 0.3 * max(0.7, cs / 60)
+        e.particleScaleRange = 0.15
+        e.particleRotationRange = .pi * 2
+        e.particleRotationSpeed = 6
+        e.particleColor = color
+        e.particleColorBlendFactor = 1
+        e.position = p
+        e.zPosition = 10
+        fxLayer.addChild(e)
+        e.run(.sequence([.wait(forDuration: 1.3), .removeFromParent()]))
+    }
+
+    /// The board flashes the colour of the square you just made
+    private func flash(_ color: UIColor) {
+        flashNode.fillColor = color
+        flashNode.removeAllActions()
+        flashNode.alpha = 0.35
+        flashNode.run(.fadeOut(withDuration: 0.5))
+    }
+
+    private func shake(_ duration: TimeInterval) {
+        let steps = max(2, Int(duration / 0.04))
+        var moves: [SKAction] = []
+        for i in 0..<steps {
+            let k = 10 * (1 - CGFloat(i) / CGFloat(steps))       // shakes less and less
+            moves.append(.move(to: CGPoint(x: .random(in: -k...k), y: .random(in: -k...k)), duration: 0.04))
+        }
+        moves.append(.move(to: .zero, duration: 0.04))
+        world.removeAction(forKey: "shake")
+        world.run(.sequence(moves), withKey: "shake")
+    }
+
+    /// Treasure chest that pops up where the monster was (with the crown floating out after a boss)
+    private func showChest(crown: Bool) {
+        let node = SKNode()
+        node.addChild(SKSpriteNode(texture: Art.chestBase))
+        let lid = SKSpriteNode(texture: Art.chestLid)
+        lid.anchorPoint = Art.chestLidAnchor
+        lid.position = CGPoint(x: 0, y: 0.1 * MonsterArt.S)
+        node.addChild(lid)
+        node.addChild(SKSpriteNode(texture: Art.chestLock))
+        lid.run(.sequence([.wait(forDuration: 0.25), .rotate(toAngle: 0.5, duration: 0.6)]))
+        if crown {
+            let c = SKSpriteNode(texture: Art.crown)
+            c.position = CGPoint(x: 0, y: 0.4 * MonsterArt.S)
+            c.alpha = 0
+            node.addChild(c)
+            c.run(.sequence([.wait(forDuration: 0.4), .group([.fadeIn(withDuration: 0.3), .moveBy(x: 0, y: 0.6 * MonsterArt.S, duration: 0.8)])]))
+        }
+        node.position = CGPoint(x: mx, y: my - ms * 0.2)
+        node.setScale(0.01)
+        monsterLayer.addChild(node)
+        let full = ms * 0.9 / MonsterArt.S
+        let pop = SKAction.scale(to: full, duration: 0.3)
+        pop.timingMode = .easeOut
+        node.run(pop)
+        // gold sparkles while the chest is open
+        let at = node.position
+        node.run(.repeatForever(.sequence([.wait(forDuration: 0.25), .run { [weak self] in
+            self?.burst(at: CGPoint(x: at.x + .random(in: -40...40), y: at.y + 20), color: Palette.gold.base, count: 2, power: 0.6)
+        }])))
+        chest = node
+    }
+
+    /// Wall torch: warm additive glow + wooden handle + flickering flame
+    private func makeTorch() -> SKNode {
+        let t = SKNode()
+        let glow = SKSpriteNode(texture: Art.glow)
+        glow.blendMode = .add
+        glow.position = CGPoint(x: 0, y: Art.torchS)
+        glow.run(.repeatForever(.sequence([.fadeAlpha(to: 0.8, duration: 0.13), .fadeAlpha(to: 1, duration: 0.17)])))
+        t.addChild(glow)
+        let stick = SKSpriteNode(texture: Art.torchStick)
+        stick.anchorPoint = Art.torchStickAnchor
+        t.addChild(stick)
+        let flame = SKSpriteNode(texture: Art.flame)
+        flame.anchorPoint = Art.flameAnchor
+        flame.run(.repeatForever(.sequence([
+            .scaleX(to: 1.06, y: 0.93, duration: 0.08),
+            .scaleX(to: 0.95, y: 1.07, duration: 0.11),
+            .scaleX(to: 1.0, y: 1.0, duration: 0.07),
+        ])))
+        t.addChild(flame)
+        return t
+    }
+}

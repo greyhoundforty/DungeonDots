@@ -1,0 +1,824 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Dungeon Dots</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: cheerful, chunky, for a 5-year-old — big targets, no fail state, lots of juice
+   IDEA: a torch-lit dungeon room; every treasure you connect flies up and bonks a cute monster
+   PICTURE: the board + the monster ARE the page, drawn cel-shaded (flat colour, hard shadow, ink outline)
+   COLOUR and TYPE: deep plum stone, warm torch orange, candy-bright treasures; Lilita One + Nunito
+   LAYOUT: monster on top, 6x6 board fills the bottom, one parchment card for start/win */
+:root{color-scheme:dark;--ink:#1a0f1f;--stone:#1d1726;--parch:#f6e7c1;--fire:#ff8a2a}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--stone);color:var(--ink);font:17px/1.4 Nunito,system-ui,sans-serif}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
+/* Parchment card used for the start screen and the "room cleared" screen */
+#ov{position:fixed;inset:0;display:grid;place-items:center;padding:20px;background:rgba(15,8,20,.55)}
+#ov[hidden]{display:none}
+.card{background:var(--parch);border:5px solid var(--ink);border-radius:26px;box-shadow:0 10px 0 var(--ink);padding:26px 24px 22px;max-width:380px;text-align:center}
+.card h1{font:400 clamp(34px,9vw,48px)/1.05 'Lilita One',sans-serif;margin:0 0 10px;color:#c2410c;text-wrap:balance}
+.card p{margin:0 0 12px}
+.card .small{font-size:15px;opacity:.8}
+.btn{font:400 26px 'Lilita One',sans-serif;color:#fff;background:var(--fire);border:4px solid var(--ink);border-radius:18px;box-shadow:0 6px 0 var(--ink);padding:10px 30px;min-height:56px;cursor:pointer;margin-top:6px}
+.btn:active{transform:translateY(4px);box-shadow:0 2px 0 var(--ink)}
+.btn:focus-visible,.ghost:focus-visible{outline:4px solid #ffd34d;outline-offset:3px}
+.ghost{display:block;margin:14px auto 0;background:none;border:0;font:800 15px Nunito,sans-serif;color:var(--ink);text-decoration:underline;min-height:44px;cursor:pointer}
+.ghost[hidden]{display:none}
+#snd{position:fixed;top:10px;right:10px;width:48px;height:48px;border-radius:14px;border:3px solid var(--ink);background:#3b3048;color:#f6e7c1;font:400 15px 'Lilita One',sans-serif;cursor:pointer;z-index:2}
+</style>
+</head>
+<body>
+<canvas id="game" aria-label="Dungeon Dots game board"></canvas>
+<button id="snd" aria-label="Toggle sound">ON</button>
+
+<div id="ov">
+  <div class="card">
+    <h1 id="ovT">Dungeon Dots</h1>
+    <p id="ovP">Drag your finger to connect matching treasures. Every one you grab bonks the monster!</p>
+    <p class="small" id="ovS">Make a square to grab every treasure of that colour.</p>
+    <button class="btn" id="go">Play</button>
+    <button class="ghost" id="reset" hidden>Start again from room 1</button>
+  </div>
+</div>
+
+<script>
+{
+// ============================================================
+//  SETUP
+// ============================================================
+const cv = document.getElementById('game');
+const ctx = cv.getContext('2d');
+const INK = '#1a0f1f';          // the dark outline colour used on everything (the "cel" ink line)
+const N = 6;                    // the board is N x N dots
+
+// Each treasure has 3 tones: base (lit side), dark (shadow side), light (hard highlight).
+// Using only 3 flat tones with no smooth gradients is what makes it look "cel shaded".
+const ITEMS = [
+  { name: 'potion', base: '#ef4b5a', dark: '#a8243e', light: '#ffb0b0' },
+  { name: 'gem',    base: '#3f8cff', dark: '#2150b5', light: '#c2deff' },
+  { name: 'slime',  base: '#62d45c', dark: '#2e8a3b', light: '#d2f9b8' },
+  { name: 'coin',   base: '#ffc832', dark: '#c47f16', light: '#fff4b8' },
+  { name: 'shroom', base: '#b55ee3', dark: '#7130a2', light: '#ecc6ff' },
+];
+const CORK  = { base: '#b9804a', dark: '#7d4f2a', light: '#e2b788' };
+const STEM  = { base: '#f3e6cc', dark: '#c9b28a', light: '#fffaf0' };
+const WOOD  = { base: '#a8622f', dark: '#6e3b1a', light: '#d99a5c' };
+const GOLD  = { base: '#ffc832', dark: '#c47f16', light: '#fff4b8' };
+
+// One monster per room. When you run out, they loop around (and get more HP).
+const MONSTERS = [
+  { name: 'Gloop',       shape: 'blob',  eyes: 2, base: '#6fd863', dark: '#2f8a3a', light: '#d6fbbf' },
+  { name: 'Batty',       shape: 'blob',  eyes: 2, wings: true, fangs: true, base: '#8a63de', dark: '#55349f', light: '#d9c6ff' },
+  { name: 'Rocky',       shape: 'rock',  eyes: 2, base: '#a79a8f', dark: '#6b6058', light: '#e6ddd4' },
+  { name: 'Boo',         shape: 'ghost', eyes: 2, base: '#e8eefc', dark: '#a7b3d6', light: '#ffffff' },
+  { name: 'Cyclops',     shape: 'blob',  eyes: 1, horns: true, base: '#ff8fbb', dark: '#c4507e', light: '#ffd6e6' },
+  { name: 'Dragon Pup',  shape: 'blob',  eyes: 2, wings: true, horns: true, fangs: true, base: '#ff7b3d', dark: '#bf4317', light: '#ffd0a8' },
+];
+
+const STONE = { base: '#9b8f98', dark: '#625a66', light: '#ddd4da' };
+
+// ---- BOSS ROOMS ----
+// Every 4th room is a boss: a crowned "King" version of a monster, bigger and tougher.
+const BOSS_EVERY = 4;
+const isBoss = L => L % BOSS_EVERY === 0;
+// Work out which monster lives in room L. Boss rooms don't use up a normal monster,
+// so normal rooms count only the non-boss rooms before them.
+function monsterFor(L) {
+  if (isBoss(L)) {
+    const m = MONSTERS[(L / BOSS_EVERY - 1) % MONSTERS.length];
+    return { ...m, name: 'King ' + m.name, boss: true };   // "..." copies the monster, then we add to it
+  }
+  const n = L - Math.floor(L / BOSS_EVERY);
+  return { ...MONSTERS[(n - 1) % MONSTERS.length] };
+}
+
+// ---- game state ----
+let W, H, DPR, bx, by, bs, cs;      // screen size + board x/y/size + cell size
+let mx, my, ms, hpY, hpW, hpH, top; // monster x/y/size + health bar placement
+let bg = null;                      // pre-drawn stone wall (drawn once per resize, it never changes)
+let grid = [];                      // grid[col][row] = { t: itemType, y: visualRow, vy: fallSpeed, s: scale }
+let path = [], loop = false, dragging = false;
+let ptr = { x: 0, y: 0 };           // last finger position (monster eyes follow it!)
+let level = 1, colors = 3, hp = 10, maxHp = 10, shownHp = 10, monster = MONSTERS[0];
+let flyers = [], parts = [], hitT = 0, won = false, gone = false, goneT = 0, flash = null, idle = 0;
+let time = 0;
+let moves = 0, shakeT = 0, bannerT = 0;
+let heartPop = [], heartsLeft = 5;        // heart bounce timers + hearts that still have red in them   // boss extras: move counter, screen shake, "BOSS!" banner timer
+
+// Remember which room they reached. Storage can be blocked, so always wrap it.
+try { level = Math.max(1, parseInt(localStorage.getItem('dd-level')) || 1); } catch (e) {}
+const save = () => { try { localStorage.setItem('dd-level', level); } catch (e) {} };
+
+// ============================================================
+//  SOUND — tiny synth beeps made with the Web Audio API (no sound files needed)
+// ============================================================
+let ac = null, muted = false;
+function unlockAudio() {
+  // Browsers only allow audio after a tap, so we create it on the first touch.
+  if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} }
+  if (ac && ac.state === 'suspended') ac.resume();
+}
+function tone(freq, dur = .15, type = 'triangle', vol = .18, when = 0, slideTo = 0) {
+  if (!ac || muted) return;
+  const t = ac.currentTime + when;
+  const o = ac.createOscillator(), g = ac.createGain();
+  o.type = type;
+  o.frequency.setValueAtTime(freq, t);
+  if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t + dur); // pitch bend
+  g.gain.setValueAtTime(vol, t);
+  g.gain.exponentialRampToValueAtTime(0.001, t + dur);                     // quick fade = "blip"
+  o.connect(g).connect(ac.destination);
+  o.start(t); o.stop(t + dur);
+}
+// A pentatonic scale always sounds happy, whatever order the notes come in.
+const SCALE = [523, 587, 659, 784, 880, 1047, 1175, 1319, 1568, 1760, 2093];
+const noteFor = i => tone(SCALE[Math.min(i, SCALE.length - 1)], .16);
+const sfxHit  = () => tone(200 + Math.random() * 60, .14, 'square', .07, 0, 90);
+const sfxLoop = () => [0, 2, 4].forEach((k, i) => tone(SCALE[k + 3], .4, 'triangle', .14, i * .05));
+const sfxRoar = () => { tone(130, .55, 'sawtooth', .1, 0, 55); tone(98, .55, 'square', .06, .05, 45); };
+const sfxCrumble = () => tone(300, .12, 'square', .05, 0, 120);
+const sfxWin  = () => [0, 2, 4, 5, 7, 10].forEach((k, i) => tone(SCALE[k], .3, 'triangle', .16, i * .1));
+
+// ============================================================
+//  DRAWING HELPERS — the cel-shading trick
+// ============================================================
+// cel(shape, colours, r): paints any shape in 3 flat tones + an ink outline.
+//  1. fill the whole shape with the DARK tone (that becomes the shadow)
+//  2. clip to the shape, then fill the same shape again nudged up-left in the BASE tone
+//     -> what's left uncovered at the bottom-right is a crisp crescent of shadow
+//  3. add a hard-edged LIGHT highlight blob top-left
+//  4. stroke a thick ink outline
+function cel(shape, col, r, hx = -.35, hy = -.42) {
+  ctx.save();
+  shape(); ctx.fillStyle = col.dark; ctx.fill();
+  ctx.clip();
+  ctx.save(); ctx.translate(-r * .15, -r * .17); shape(); ctx.fillStyle = col.base; ctx.fill(); ctx.restore();
+  ctx.fillStyle = col.light;
+  ctx.beginPath(); ctx.ellipse(r * hx, r * hy, r * .22, r * .12, -.6, 0, 7); ctx.fill();
+  ctx.restore();
+  shape(); ctx.lineWidth = Math.max(2, r * .13); ctx.lineJoin = 'round'; ctx.strokeStyle = INK; ctx.stroke();
+}
+// Rounded rectangle path (works on older iPads that lack ctx.roundRect)
+function rr(x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+}
+// 5-point star path, centred on 0,0
+function star(r, inner = .45) {
+  ctx.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const a = -Math.PI / 2 + i * Math.PI / 5, d = i % 2 ? r * inner : r;
+    ctx.lineTo(Math.cos(a) * d, Math.sin(a) * d);
+  }
+  ctx.closePath();
+}
+// Little dot eyes + smile, shared by the slime treasure
+function cuteFace(r, y = 0) {
+  ctx.fillStyle = INK;
+  for (const sx of [-1, 1]) { ctx.beginPath(); ctx.ellipse(sx * r * .27, y, r * .1, r * .14, 0, 0, 7); ctx.fill(); }
+  ctx.fillStyle = '#fff';
+  for (const sx of [-1, 1]) { ctx.beginPath(); ctx.arc(sx * r * .27 - r * .03, y - r * .05, r * .04, 0, 7); ctx.fill(); }
+  ctx.beginPath(); ctx.arc(0, y + r * .12, r * .14, .2, Math.PI - .2);
+  ctx.lineWidth = r * .07; ctx.strokeStyle = INK; ctx.stroke();
+}
+
+// Draw treasure type t centred at x,y with "radius" r
+// Rubble the boss drops. It's a lumpy 8-sided rock; the fixed radii keep every rock the same shape.
+function drawRock(x, y, r) {
+  const R = [.82, .7, .86, .72, .8, .66, .84, .74];
+  ctx.save(); ctx.translate(x, y);
+  cel(() => {
+    ctx.beginPath();
+    R.forEach((k, i) => { const a = i / R.length * Math.PI * 2; ctx.lineTo(Math.cos(a) * k * r, Math.sin(a) * k * r); });
+    ctx.closePath();
+  }, STONE, r);
+  ctx.beginPath(); ctx.moveTo(-r * .1, -r * .6); ctx.lineTo(r * .05, -r * .2); ctx.lineTo(-r * .15, r * .15);
+  ctx.moveTo(r * .05, -r * .2); ctx.lineTo(r * .4, -r * .05);
+  ctx.lineWidth = r * .08; ctx.lineCap = 'round'; ctx.strokeStyle = INK; ctx.stroke();
+  ctx.restore();
+}
+
+function drawItem(t, x, y, r) {
+  if (t < 0) return drawRock(x, y, r);   // t = -1 means "rubble"
+  const col = ITEMS[t];
+  ctx.save(); ctx.translate(x, y);
+  if (t === 0) {               // POTION: round flask + neck + cork
+    const R = r * .72, cy = r * .2, n = r * .26, phi = Math.asin(n / R);
+    cel(() => {
+      ctx.beginPath(); ctx.moveTo(-n, -r * .78);
+      ctx.arc(0, cy, R, -Math.PI / 2 - phi, -Math.PI / 2 + phi, true); // long way round the bottom
+      ctx.lineTo(n, -r * .78); ctx.closePath();
+    }, col, r, -.3, -.05);
+    cel(() => rr(-n * 1.15, -r * 1.02, n * 2.3, r * .3, r * .08), CORK, r * .5);
+  } else if (t === 1) {        // GEM: cut diamond with facet lines
+    const pts = [[-.45, -.68], [.45, -.68], [.85, -.12], [0, .86], [-.85, -.12]];
+    cel(() => { ctx.beginPath(); pts.forEach(([px, py]) => ctx.lineTo(px * r, py * r)); ctx.closePath(); }, col, r);
+    ctx.beginPath();
+    ctx.moveTo(-.85 * r, -.12 * r); ctx.lineTo(.85 * r, -.12 * r);
+    ctx.moveTo(-.45 * r, -.68 * r); ctx.lineTo(-.22 * r, -.12 * r); ctx.lineTo(0, .86 * r);
+    ctx.moveTo(.45 * r, -.68 * r); ctx.lineTo(.22 * r, -.12 * r); ctx.lineTo(0, .86 * r);
+    ctx.lineWidth = r * .07; ctx.strokeStyle = 'rgba(26,15,31,.55)'; ctx.stroke();
+  } else if (t === 2) {        // SLIME: wobbly blob with a face
+    const w = 1 + Math.sin(time * 5 + x) * .04;  // gentle jiggle
+    ctx.scale(w, 2 - w);
+    cel(() => {
+      ctx.beginPath(); ctx.moveTo(-.86 * r, .62 * r);
+      ctx.bezierCurveTo(-.92 * r, -.3 * r, -.3 * r, -.5 * r, 0, -.86 * r);
+      ctx.bezierCurveTo(.3 * r, -.5 * r, .92 * r, -.3 * r, .86 * r, .62 * r);
+      ctx.quadraticCurveTo(0, .82 * r, -.86 * r, .62 * r); ctx.closePath();
+    }, col, r, -.3, -.2);
+    cuteFace(r, r * .12);
+  } else if (t === 3) {        // COIN: disc, inner ring, star
+    cel(() => { ctx.beginPath(); ctx.arc(0, 0, r * .8, 0, 7); }, col, r);
+    ctx.beginPath(); ctx.arc(0, 0, r * .54, 0, 7); ctx.lineWidth = r * .07; ctx.strokeStyle = 'rgba(26,15,31,.5)'; ctx.stroke();
+    star(r * .32); ctx.fillStyle = col.light; ctx.fill(); ctx.lineWidth = r * .07; ctx.strokeStyle = INK; ctx.stroke();
+  } else {                     // MUSHROOM: stem + spotted cap
+    cel(() => rr(-.3 * r, -.1 * r, .6 * r, .9 * r, .18 * r), STEM, r * .6);
+    cel(() => {
+      ctx.beginPath(); ctx.moveTo(-.92 * r, .12 * r);
+      ctx.bezierCurveTo(-.92 * r, -.95 * r, .92 * r, -.95 * r, .92 * r, .12 * r);
+      ctx.quadraticCurveTo(0, .32 * r, -.92 * r, .12 * r); ctx.closePath();
+    }, col, r, -.35, -.35);
+    ctx.fillStyle = '#fff';
+    for (const [sx, sy, sr] of [[-.42, -.18, .14], [.12, -.45, .12], [.5, -.12, .1]]) {
+      ctx.beginPath(); ctx.arc(sx * r, sy * r, sr * r, 0, 7); ctx.fill();
+    }
+  }
+  ctx.restore();
+}
+
+// ============================================================
+//  MONSTER + CHEST
+// ============================================================
+function monsterBody(m, s) {
+  ctx.beginPath();
+  if (m.shape === 'rock') { rr(-s * .9, -s * .78, s * 1.8, s * 1.55, s * .38); return; }
+  if (m.shape === 'ghost') {
+    ctx.moveTo(-s * .82, s * .75); ctx.lineTo(-s * .82, -s * .05);
+    ctx.arc(0, -s * .05, s * .82, Math.PI, 0);
+    ctx.lineTo(s * .82, s * .75);
+    // wavy ghost hem (wiggles over time)
+    for (let i = 0; i < 4; i++) {
+      const x1 = s * .82 - (i + .5) * s * .41, x2 = s * .82 - (i + 1) * s * .41;
+      ctx.quadraticCurveTo(x1, s * (.95 + Math.sin(time * 4 + i) * .08), x2, s * .75);
+    }
+    ctx.closePath(); return;
+  }
+  ctx.moveTo(-s * .95, s * .7);   // default "blob"
+  ctx.bezierCurveTo(-s, -s * .45, -s * .45, -s * .9, 0, -s * .9);
+  ctx.bezierCurveTo(s * .45, -s * .9, s, -s * .45, s * .95, s * .7);
+  ctx.quadraticCurveTo(0, s * .9, -s * .95, s * .7); ctx.closePath();
+}
+
+function drawMonster() {
+  // Health left (0..1). The monster shrinks to 78% as it weakens, and gets more battered
+  // each quarter: 3/4 = plaster, 1/2 = 2nd plaster + worried face, 1/4 = dizzy stars + tears.
+  const f = Math.max(0, shownHp / maxHp);
+  const stage = hp / maxHp <= .25 ? 3 : hp / maxHp <= .5 ? 2 : hp / maxHp <= .75 ? 1 : 0;
+  const m = monster, s = ms * (m.boss ? 1.15 : 1) * (.78 + .22 * f);   // bosses are bigger
+  const bob = Math.sin(time * 2.2) * s * .05;
+  const sq = hitT * 1.6;                       // squash when bonked
+  ctx.save();
+  ctx.translate(mx + (hitT ? (Math.random() - .5) * s * .15 : 0), my + bob);
+  ctx.scale(1 + sq * .35, 1 - sq * .3);
+  // shadow on the floor
+  ctx.fillStyle = 'rgba(0,0,0,.35)';
+  ctx.beginPath(); ctx.ellipse(0, s * .88 - bob, s * .8, s * .14, 0, 0, 7); ctx.fill();
+  const dark = { base: m.dark, dark: shade(m.dark), light: m.base };
+  if (m.wings) for (const sd of [-1, 1]) {      // flapping bat wings, drawn behind the body
+    ctx.save(); ctx.translate(sd * s * .6, -s * .15); ctx.rotate(sd * Math.sin(time * 9) * .25);
+    cel(() => {
+      ctx.beginPath(); ctx.moveTo(0, -s * .2); ctx.lineTo(sd * s * .85, -s * .55);
+      ctx.lineTo(sd * s * .75, -s * .05); ctx.lineTo(sd * s * .9, s * .2);
+      ctx.lineTo(sd * s * .45, s * .1); ctx.lineTo(0, s * .3); ctx.closePath();
+    }, dark, s * .6);
+    ctx.restore();
+  }
+  if (m.horns) for (const sd of [-1, 1]) {
+    cel(() => {
+      ctx.beginPath(); ctx.moveTo(sd * s * .25, -s * .75); ctx.lineTo(sd * s * .62, -s * 1.22); ctx.lineTo(sd * s * .62, -s * .6); ctx.closePath();
+    }, STEM, s * .4);
+  }
+  cel(() => monsterBody(m, s), m, s, -.4, -.45);
+  if (m.boss) {                                   // golden crown sits on top of the head
+    ctx.save(); ctx.translate(0, -s * (m.shape === 'rock' ? .78 : .86)); ctx.rotate(-.12);
+    cel(() => {
+      ctx.beginPath(); ctx.moveTo(-s * .42, s * .06); ctx.lineTo(-s * .48, -s * .38); ctx.lineTo(-s * .22, -s * .14);
+      ctx.lineTo(0, -s * .48); ctx.lineTo(s * .22, -s * .14); ctx.lineTo(s * .48, -s * .38); ctx.lineTo(s * .42, s * .06); ctx.closePath();
+    }, GOLD, s * .5);
+    ctx.fillStyle = ITEMS[0].base; ctx.lineWidth = s * .04; ctx.strokeStyle = INK;
+    for (const gx of [-.24, 0, .24]) { ctx.beginPath(); ctx.arc(gx * s, -s * .05, s * .06, 0, 7); ctx.fill(); ctx.stroke(); }
+    ctx.restore();
+  }
+  // rocky cracks
+  if (m.shape === 'rock') {
+    ctx.beginPath(); ctx.moveTo(s * .45, -s * .78); ctx.lineTo(s * .35, -s * .5); ctx.lineTo(s * .5, -s * .35);
+    ctx.lineWidth = s * .05; ctx.strokeStyle = INK; ctx.stroke();
+  }
+  // EYES — pupils look toward your finger
+  const eyes = m.eyes === 1 ? [[0, -s * .22, s * .34]] : [[-s * .32, -s * .2, s * .22], [s * .32, -s * .2, s * .22]];
+  for (const [ex, ey, er] of eyes) {
+    if (hitT > 0) {                                 // squeezed shut ">  <" when bonked
+      ctx.beginPath(); ctx.moveTo(ex - er * .6, ey - er * .4); ctx.lineTo(ex + er * .1, ey); ctx.lineTo(ex - er * .6, ey + er * .4);
+      if (ex > 0 || m.eyes === 1) { ctx.moveTo(ex + er * .6, ey - er * .4); ctx.lineTo(ex - er * .1, ey); ctx.lineTo(ex + er * .6, ey + er * .4); }
+      ctx.lineWidth = s * .07; ctx.lineCap = 'round'; ctx.strokeStyle = INK; ctx.stroke();
+      continue;
+    }
+    ctx.beginPath(); ctx.arc(ex, ey, er, 0, 7); ctx.fillStyle = '#fff'; ctx.fill();
+    ctx.lineWidth = s * .07; ctx.strokeStyle = INK; ctx.stroke();
+    const dx = ptr.x - (mx + ex), dy = ptr.y - (my + ey), d = Math.hypot(dx, dy) || 1;
+    const px = ex + dx / d * er * .42, py = ey + dy / d * er * .42;
+    ctx.beginPath(); ctx.arc(px, py, er * .5, 0, 7); ctx.fillStyle = INK; ctx.fill();
+    ctx.beginPath(); ctx.arc(px - er * .18, py - er * .18, er * .16, 0, 7); ctx.fillStyle = '#fff'; ctx.fill();
+    if (stage >= 2) {                             // worried eyebrows: inner ends UP
+      ctx.beginPath();
+      if (m.eyes === 1) { ctx.moveTo(ex - er, ey - er * 1.2); ctx.lineTo(ex, ey - er * 1.5); ctx.lineTo(ex + er, ey - er * 1.2); }
+      else { const sd = ex < 0 ? -1 : 1; ctx.moveTo(ex + sd * er * .9, ey - er * 1.15); ctx.lineTo(ex - sd * er * .6, ey - er * 1.5); }
+      ctx.lineWidth = s * .08; ctx.lineCap = 'round'; ctx.strokeStyle = INK; ctx.stroke();
+    } else if (m.boss) {                          // grumpy eyebrows that slope toward the middle
+      ctx.beginPath();
+      if (m.eyes === 1) { ctx.moveTo(ex - er, ey - er * 1.25); ctx.lineTo(ex, ey - er * .9); ctx.lineTo(ex + er, ey - er * 1.25); }
+      else { const sd = ex < 0 ? 1 : -1; ctx.moveTo(ex - sd * er, ey - er * 1.35); ctx.lineTo(ex + sd * er * .9, ey - er * 1.0); }
+      ctx.lineWidth = s * .09; ctx.lineCap = 'round'; ctx.strokeStyle = INK; ctx.stroke();
+    }
+  }
+  // rosy cheeks
+  ctx.fillStyle = 'rgba(255,90,120,.35)';
+  for (const sd of [-1, 1]) { ctx.beginPath(); ctx.ellipse(sd * s * .55, s * .08, s * .13, s * .08, 0, 0, 7); ctx.fill(); }
+  // mouth: "O" when bonked, grin otherwise
+  ctx.lineWidth = s * .07; ctx.strokeStyle = INK; ctx.fillStyle = '#5a1630';
+  if (hitT > 0) { ctx.beginPath(); ctx.ellipse(0, s * .22, s * .12, s * .15, 0, 0, 7); ctx.fill(); ctx.stroke(); }
+  else if (stage >= 2) {                         // wobbly worried mouth
+    ctx.beginPath(); ctx.moveTo(-s * .2, s * .26);
+    ctx.quadraticCurveTo(-s * .13, s * .17, -s * .07, s * .26); ctx.quadraticCurveTo(0, s * .35, s * .07, s * .26);
+    ctx.quadraticCurveTo(s * .13, s * .17, s * .2, s * .26); ctx.lineCap = 'round'; ctx.stroke();
+  } else {
+    ctx.beginPath(); ctx.arc(0, s * .1, s * .25, .25, Math.PI - .25); ctx.stroke();
+    if (m.fangs) for (const sd of [-1, 1]) {
+      ctx.beginPath(); ctx.moveTo(sd * s * .16, s * .3); ctx.lineTo(sd * s * .08, s * .45); ctx.lineTo(sd * s * .02, s * .33);
+      ctx.fillStyle = '#fff'; ctx.fill(); ctx.lineWidth = s * .04; ctx.stroke();
+    }
+  }
+  // DAMAGE: plasters, then dizzy stars + tears
+  if (stage >= 1) plaster(s * .5, -s * .66, .3, s);
+  if (stage >= 2) plaster(-s * .6, s * .42, -.4, s);
+  if (stage >= 3) {
+    for (let i = 0; i < 3; i++) {                 // three gold stars orbiting in an ellipse
+      const a = time * 4 + i / 3 * Math.PI * 2;
+      ctx.save(); ctx.translate(Math.cos(a) * s * .6, -s * 1.08 + Math.sin(a) * s * .16); ctx.rotate(a);
+      star(s * .15); ctx.fillStyle = GOLD.base; ctx.fill(); ctx.lineWidth = Math.max(2, s * .04); ctx.strokeStyle = INK; ctx.stroke();
+      ctx.restore();
+    }
+    for (const [ex, ey, er] of eyes) {            // tears dripping down from each eye
+      const k = (time * 1.2 + ex * .01) % 1;
+      ctx.save(); ctx.globalAlpha = 1 - k; ctx.translate(ex + er * .5, ey + er * 1.1 + k * s * .3);
+      ctx.beginPath(); ctx.moveTo(0, -s * .07); ctx.quadraticCurveTo(s * .07, s * .04, 0, s * .05); ctx.quadraticCurveTo(-s * .07, s * .04, 0, -s * .07);
+      ctx.fillStyle = '#8fd3ff'; ctx.fill(); ctx.lineWidth = Math.max(1.5, s * .025); ctx.strokeStyle = INK; ctx.stroke();
+      ctx.restore();
+    }
+  }
+  ctx.restore();
+}
+// Cartoon "X" of two crossed sticking plasters — the universal sign for "ouch"
+function plaster(x, y, angle, s) {
+  const tan = { base: '#f2c59a', dark: '#c9915f', light: '#ffe6cc' };
+  ctx.save(); ctx.translate(x, y); ctx.rotate(angle);
+  for (const a of [.6, -.6]) {
+    ctx.save(); ctx.rotate(a);
+    cel(() => rr(-s * .3, -s * .08, s * .6, s * .16, s * .08), tan, s * .3);
+    ctx.fillStyle = '#fbe6cf'; ctx.fillRect(-s * .07, -s * .055, s * .14, s * .11);   // soft pad
+    ctx.restore();
+  }
+  ctx.restore();
+}
+function heartPath(h) {
+  ctx.beginPath(); ctx.moveTo(0, h * .72);
+  ctx.bezierCurveTo(-h * 1.25, -h * .1, -h * .52, -h, 0, -h * .36);
+  ctx.bezierCurveTo(h * .52, -h, h * 1.25, -h * .1, 0, h * .72); ctx.closePath();
+}
+const shade = hex => '#' + hex.slice(1).match(/../g).map(h => Math.round(parseInt(h, 16) * .7).toString(16).padStart(2, '0')).join('');
+
+// Boss speech bubble showing its weakness: "this treasure hurts me x3!"
+// Pictures instead of words, so a pre-reader still gets it.
+function drawBubble() {
+  const r = Math.max(22, ms * .42), pulse = 1 + Math.sin(time * 5) * .05;
+  const x = Math.min(W - r * 1.25 - 6, mx + ms * 1.45), y = my - ms * .85;
+  ctx.save(); ctx.translate(x, y); ctx.scale(pulse, pulse);
+  ctx.beginPath(); ctx.ellipse(0, 0, r * 1.2, r, 0, 0, 7);
+  ctx.moveTo(-r * .7, r * .6); ctx.lineTo(-r * 1.25, r * 1.15); ctx.lineTo(-r * .25, r * .9);   // tail toward the boss
+  ctx.fillStyle = '#fff'; ctx.fill(); ctx.lineWidth = 4; ctx.strokeStyle = INK; ctx.stroke();
+  drawItem(monster.weak, -r * .38, 0, r * .5);
+  ctx.font = `${Math.round(r * .62)}px 'Lilita One', sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#d63a3a'; ctx.fillText('x3', r * .48, r * .04);
+  ctx.restore();
+}
+
+function drawChest() {             // treasure chest that appears when the monster is beaten
+  const s = ms * Math.min(1, goneT * 3) * .9;
+  if (s <= 0) return;
+  ctx.save(); ctx.translate(mx, my + ms * .2);
+  ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.beginPath(); ctx.ellipse(0, s * .62, s * .9, s * .14, 0, 0, 7); ctx.fill();
+  cel(() => rr(-s * .85, -s * .1, s * 1.7, s * .7, s * .1), WOOD, s);
+  ctx.save(); ctx.translate(0, -s * .1); ctx.rotate(-Math.min(.5, goneT * .4));   // lid pops open
+  cel(() => { ctx.beginPath(); ctx.moveTo(-s * .85, 0); ctx.bezierCurveTo(-s * .85, -s * .6, s * .85, -s * .6, s * .85, 0); ctx.closePath(); }, WOOD, s);
+  ctx.restore();
+  cel(() => rr(-s * .14, -s * .18, s * .28, s * .32, s * .06), GOLD, s * .4);
+  if (monster.boss) {          // beating a boss wins its crown, floating up out of the chest
+    ctx.translate(0, -s * (.7 + Math.min(.4, goneT * .3)) + Math.sin(time * 3) * s * .05);
+    cel(() => {
+      ctx.beginPath(); ctx.moveTo(-s * .42, s * .06); ctx.lineTo(-s * .48, -s * .38); ctx.lineTo(-s * .22, -s * .14);
+      ctx.lineTo(0, -s * .48); ctx.lineTo(s * .22, -s * .14); ctx.lineTo(s * .48, -s * .38); ctx.lineTo(s * .42, s * .06); ctx.closePath();
+    }, GOLD, s * .5);
+  }
+  ctx.restore();
+  if (Math.random() < .3) sparkle(mx + (Math.random() - .5) * s * 2, my - s * .3, GOLD.base);
+}
+
+// ============================================================
+//  BACKGROUND — stone bricks + torches
+// ============================================================
+function buildBg() {
+  bg = document.createElement('canvas');
+  bg.width = W * DPR; bg.height = H * DPR;
+  const g = bg.getContext('2d'); g.scale(DPR, DPR);
+  g.fillStyle = '#17111f'; g.fillRect(0, 0, W, H);   // mortar
+  const bh = Math.max(30, Math.min(W, H) / 12), bw = bh * 1.9, tones = ['#3a3048', '#342b41', '#41364f', '#2f2740'];
+  let seed = 7; const rnd = () => (seed = (seed * 9301 + 49297) % 233280) / 233280; // same bricks every time
+  for (let y = 0, row = 0; y < H; y += bh, row++) {
+    for (let x = row % 2 ? -bw / 2 : 0; x < W; x += bw) {
+      g.fillStyle = tones[Math.floor(rnd() * tones.length)]; g.fillRect(x + 3, y + 3, bw - 6, bh - 6);
+      g.fillStyle = 'rgba(255,255,255,.07)'; g.fillRect(x + 3, y + 3, bw - 6, 4);        // lit top edge
+      g.fillStyle = 'rgba(0,0,0,.28)'; g.fillRect(x + 3, y + bh - 9, bw - 6, 6);         // shadow bottom edge
+    }
+  }
+  const v = g.createRadialGradient(W / 2, H * .4, Math.min(W, H) * .2, W / 2, H * .5, Math.max(W, H) * .8);
+  v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,.6)');
+  g.fillStyle = v; g.fillRect(0, 0, W, H);
+}
+
+function drawTorch(x, y, s) {
+  // warm light glow (additive blending makes it look like real light)
+  ctx.save(); ctx.globalCompositeOperation = 'lighter';
+  const f = 1 + Math.sin(time * 13 + x) * .05 + Math.sin(time * 7.3) * .04;
+  const gl = ctx.createRadialGradient(x, y - s, 0, x, y - s, s * 5 * f);
+  gl.addColorStop(0, 'rgba(255,150,50,.32)'); gl.addColorStop(1, 'rgba(255,120,40,0)');
+  ctx.fillStyle = gl; ctx.fillRect(x - s * 6, y - s * 6, s * 12, s * 12);
+  ctx.restore();
+  cel(() => { ctx.beginPath(); ctx.moveTo(x - s * .35, y); ctx.lineTo(x + s * .35, y); ctx.lineTo(x + s * .15, y + s * 1.2); ctx.lineTo(x - s * .15, y + s * 1.2); ctx.closePath(); }, WOOD, s);
+  // flame: orange outer + yellow inner, both flickering
+  ctx.save(); ctx.translate(x, y); ctx.scale(f, 2 - f);
+  const flame = k => { ctx.beginPath(); ctx.moveTo(0, -s * 1.5 * k); ctx.bezierCurveTo(s * .7 * k, -s * .6 * k, s * .5 * k, 0, 0, 0); ctx.bezierCurveTo(-s * .5 * k, 0, -s * .7 * k, -s * .6 * k, 0, -s * 1.5 * k); };
+  flame(1); ctx.fillStyle = '#ff7a1a'; ctx.fill(); ctx.lineWidth = Math.max(2, s * .12); ctx.strokeStyle = INK; ctx.stroke();
+  flame(.6); ctx.fillStyle = '#ffe14d'; ctx.fill();
+  ctx.restore();
+}
+
+// ============================================================
+//  LAYOUT — work out where everything goes for this screen size
+// ============================================================
+function layout() {
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  W = innerWidth; H = innerHeight;
+  cv.width = W * DPR; cv.height = H * DPR; ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  bs = Math.min(W * .86, H * .6, 600);   // board size: big, but leave room for the monster
+  cs = bs / N;
+  bx = (W - bs) / 2;
+  by = H - bs - Math.max(16, H * .035);
+  top = Math.max(60, H * .075);          // space for the room title
+  hpW = Math.min(W * .62, 320); hpH = Math.max(26, Math.min(42, H * .042));   // heart row height
+  hpY = by - cs * .22 - hpH - 14;
+  ms = Math.max(28, Math.min((hpY - 12 - top) / 2.3, W * .2, 120));
+  mx = W / 2;
+  my = (top + ms * 1.2 + hpY - 10 - ms * .95) / 2;
+  buildBg();
+}
+
+// ============================================================
+//  BOARD LOGIC
+// ============================================================
+const newItem = y => ({ t: Math.floor(Math.random() * colors), y, vy: 0, s: 1 });
+const center = (c, r) => [bx + cs * (c + .5), by + cs * (r + .5)];
+const same = (a, b) => a && b && a.c === b.c && a.r === b.r;
+const settled = () => grid.every((col, c) => col.every((it, r) => it.y === r));
+
+// Is there at least one pair of neighbouring matching dots? (otherwise the kid is stuck)
+function findPair() {
+  // two cells match if neither is rubble and they hold the same treasure
+  const match = (a, b) => !a.rock && !b.rock && a.t === b.t;
+  for (let c = 0; c < N; c++) for (let r = 0; r < N; r++) {
+    if (c < N - 1 && match(grid[c][r], grid[c + 1][r])) return [{ c, r }, { c: c + 1, r }];
+    if (r < N - 1 && match(grid[c][r], grid[c][r + 1])) return [{ c, r }, { c, r: r + 1 }];
+  }
+  return null;
+}
+function ensureMove() { while (!findPair()) grid.forEach(col => col.forEach(it => { if (!it.rock) it.t = Math.floor(Math.random() * colors); })); }
+
+function startLevel() {
+  colors = level === 1 ? 3 : level < 4 ? 4 : 5;     // room 1 is extra easy: only 3 treasure types
+  monster = monsterFor(level);
+  maxHp = hp = shownHp = Math.round((12 + level * 6) * (monster.boss ? 1.5 : 1));
+  won = gone = false; goneT = 0; flyers = []; parts = []; path = []; moves = 0;
+  heartPop = []; heartsLeft = monster.boss ? 7 : 5;
+  if (monster.boss) {
+    monster.weak = Math.floor(Math.random() * colors);   // pick the treasure this boss hates
+    bannerT = 1.8; shakeT = .5; setTimeout(sfxRoar, 200);
+  }
+  // every dot starts above the board so they all rain down into place
+  grid = [];
+  for (let c = 0; c < N; c++) { grid.push([]); for (let r = 0; r < N; r++) grid[c].push(newItem(r - N - 1 - c * .3)); }
+  ensureMove();
+  ov.hidden = true;
+}
+
+// Remove a list of cells: burst particles, send each treasure flying at the monster, refill.
+function clearCells(cells) {
+  // Rubble touching (up/down/left/right) any cleared dot cracks open too.
+  // grid[c + dc]?.[r + dr] safely gives undefined when we look past the board's edge.
+  const extra = [];
+  cells.forEach(({ c, r }) => [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(([dc, dr]) => {
+    const n = grid[c + dc]?.[r + dr];
+    if (n && n.rock && !extra.some(e => e.c === c + dc && e.r === r + dr)) extra.push({ c: c + dc, r: r + dr });
+  }));
+  if (extra.length) sfxCrumble();
+  cells = cells.concat(extra);
+  cells.forEach((cell, i) => {
+    const it = grid[cell.c][cell.r];
+    if (!it) return;                                // skip duplicates (a loop visits one cell twice)
+    const [x, y] = center(cell.c, cell.r);
+    const t = it.rock ? -1 : it.t;                  // rubble flies at the monster too (worth 1 bonk)
+    for (let k = 0; k < 6; k++) sparkle(x, y, it.rock ? STONE.base : ITEMS[t].base);
+    flyers.push({ t, x0: x, y0: y, k: -i * .07 }); // k<0 = waiting its turn, so bonks come one after another
+    grid[cell.c][cell.r] = null;
+  });
+  // gravity: in each column keep the survivors, add new treasures above to fill the gaps
+  for (let c = 0; c < N; c++) {
+    const keep = grid[c].filter(Boolean), miss = N - keep.length, fresh = [];
+    for (let i = 0; i < miss; i++) fresh.push(newItem(i - miss - .6));
+    grid[c] = fresh.concat(keep);
+  }
+  ensureMove();
+  [0, 2, 4].forEach((k, i) => tone(SCALE[k + 2], .18, 'triangle', .12, i * .06));
+}
+
+// dmg = how many bonks this hit is worth (3 when it's the boss's weakness)
+function bonk(dmg = 1) {
+  if (won) return;
+  hp = Math.max(0, hp - dmg);
+  const nH = monster.boss ? 7 : 5, left = Math.ceil(hp / (maxHp / nH) - 1e-9);
+  for (let i = left; i < heartsLeft; i++) {      // a heart just ran out: bounce it + red sparkles
+    heartPop[i] = 1;
+    for (let k = 0; k < 6; k++) sparkle(W / 2 + (i - (nH - 1) / 2) * Math.min(hpH, hpW / (nH * 1.12)) * 1.12, hpY + hpH / 2, ITEMS[0].base);
+  }
+  heartsLeft = Math.min(heartsLeft, left);
+  hitT = .18; sfxHit();
+  if (dmg > 1) { tone(880, .2, 'square', .06, .03, 1400); shakeT = Math.max(shakeT, .15); }
+  for (let k = 0; k < 3 * dmg; k++) sparkle(mx + (Math.random() - .5) * ms, my - ms * .2, dmg > 1 ? '#ffd34d' : '#fff', dmg > 1 ? 1.4 : 1);
+  if (hp === 0) {
+    won = true;
+    const boom = monster.boss ? 90 : 40;            // bosses go out with a bigger bang
+    setTimeout(() => { gone = true; for (let k = 0; k < boom; k++) sparkle(mx, my, k % 3 ? monster.base : k % 2 ? '#ffd34d' : '#fff', 2); sfxWin(); if (monster.boss) setTimeout(sfxWin, 450); }, 300);
+    setTimeout(showWin, 1700);
+    level++; save();
+  }
+}
+
+// BOSS STOMP: every 3rd move the boss stomps and 2 dots turn into rubble.
+// Rubble can't be connected; clear a dot next to it to crack it. Never more than 8 at once,
+// so the board never gets too crowded for little fingers.
+const MAX_ROCKS = 8;
+function stomp() {
+  if (won || !monster.boss) return;
+  shakeT = .45; sfxRoar();
+  const free = [], rocks = grid.flat().filter(it => it.rock).length;
+  for (let c = 0; c < N; c++) for (let r = 0; r < N; r++) {
+    // skip rubble and any dot the kid is touching right now
+    if (!grid[c][r].rock && !path.some(p => p.c === c && p.r === r)) free.push({ c, r });
+  }
+  for (let i = 0; i < Math.min(2, MAX_ROCKS - rocks); i++) {
+    const { c, r } = free.splice(Math.floor(Math.random() * free.length), 1)[0];  // pick and remove a random free cell
+    const it = grid[c][r];
+    it.rock = true; it.s = 1.7;                               // pops in big, then settles
+    const [x, y] = center(c, r);
+    for (let k = 0; k < 8; k++) sparkle(x, y, STONE.light);
+  }
+  ensureMove();
+}
+
+function sparkle(x, y, col, power = 1) {
+  const a = Math.random() * Math.PI * 2, sp = (80 + Math.random() * 220) * power;
+  parts.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 120, life: 1, col, size: 4 + Math.random() * 6, rot: Math.random() * 6 });
+}
+
+// ============================================================
+//  INPUT — drag to connect
+// ============================================================
+// strict=true means the finger must be near the dot's middle. That stops a sloppy
+// diagonal swipe from accidentally grabbing the wrong neighbour.
+function cellAt(x, y, strict) {
+  const c = Math.floor((x - bx) / cs), r = Math.floor((y - by) / cs);
+  if (c < 0 || r < 0 || c >= N || r >= N) return null;
+  if (strict) { const [cx, cy] = center(c, r); if (Math.hypot(x - cx, y - cy) > cs * .44) return null; }
+  return { c, r };
+}
+const pos = e => { const b = cv.getBoundingClientRect(); return { x: e.clientX - b.left, y: e.clientY - b.top }; };
+
+cv.addEventListener('pointerdown', e => {
+  unlockAudio();
+  ptr = pos(e); idle = 0;
+  if (won || !ov.hidden || !settled()) return;     // wait for falling dots to land
+  const cell = cellAt(ptr.x, ptr.y, false);
+  if (!cell || grid[cell.c][cell.r].rock) return;  // can't start a chain on rubble
+  cv.setPointerCapture(e.pointerId);
+  path = [cell]; loop = false; dragging = true; noteFor(0);
+});
+
+cv.addEventListener('pointermove', e => {
+  ptr = pos(e);
+  if (!dragging) return;
+  const cell = cellAt(ptr.x, ptr.y, true);
+  const last = path[path.length - 1], prev = path[path.length - 2];
+  if (!cell || same(cell, last)) return;
+  if (same(cell, prev)) { path.pop(); loop = false; noteFor(path.length - 1); return; } // going backwards un-picks
+  if (loop) return;                                                    // a finished square can't grow
+  if (Math.abs(cell.c - last.c) + Math.abs(cell.r - last.r) !== 1) return; // must be up/down/left/right
+  if (grid[cell.c][cell.r].rock) return;                               // rubble blocks the way
+  if (grid[cell.c][cell.r].t !== grid[last.c][last.r].t) return;       // must be the same treasure
+  path.push(cell);
+  if (path.slice(0, -2).some(p => same(p, cell))) { loop = true; sfxLoop(); } // back to an earlier dot = SQUARE!
+  else noteFor(path.length - 1);
+});
+
+function release() {
+  if (!dragging) return;
+  dragging = false;
+  if (loop) {
+    // squares grab EVERY treasure of that colour on the board
+    const t = grid[path[0].c][path[0].r].t, all = [];
+    for (let c = 0; c < N; c++) for (let r = 0; r < N; r++) if (grid[c][r].t === t && !grid[c][r].rock) all.push({ c, r });
+    flash = { col: ITEMS[t].base, a: 1 };
+    clearCells(all);
+  } else if (path.length >= 2) clearCells(path);
+  else { path = []; return; }                       // a single tap isn't a move
+  path = []; loop = false;
+  // count real moves; on a boss level, every 3rd one triggers a stomp once the dots land
+  if (monster.boss && ++moves % 3 === 0) setTimeout(stomp, 700);
+}
+cv.addEventListener('pointerup', release);
+cv.addEventListener('pointercancel', () => { dragging = false; path = []; loop = false; });
+
+// ============================================================
+//  OVERLAY (start / win screens) + sound button
+// ============================================================
+const ov = document.getElementById('ov'), go = document.getElementById('go'), resetB = document.getElementById('reset');
+const ovT = document.getElementById('ovT'), ovP = document.getElementById('ovP'), ovS = document.getElementById('ovS');
+if (level > 1) { go.textContent = 'Play room ' + level; resetB.hidden = false; }
+go.addEventListener('click', () => { unlockAudio(); startLevel(); });
+resetB.addEventListener('click', () => { level = 1; save(); unlockAudio(); startLevel(); });
+function showWin() {
+  // level was already bumped in bonk(), so the beaten monster is level - 1
+  const beat = monsterFor(level - 1), next = monsterFor(level);
+  ovT.textContent = beat.boss ? 'Boss beaten!' : 'Room cleared!';
+  ovP.textContent = 'You bonked ' + beat.name + '! ' + (beat.boss ? 'The golden crown is yours.' : 'The treasure is yours.');
+  ovS.textContent = next.boss ? 'Uh oh… a BOSS is next: ' + next.name + '!' : 'Next up: ' + next.name;
+  go.textContent = 'Next room'; resetB.hidden = true; ov.hidden = false;
+}
+const snd = document.getElementById('snd');
+snd.addEventListener('click', () => { muted = !muted; snd.textContent = muted ? 'OFF' : 'ON'; unlockAudio(); });
+
+// ============================================================
+//  MAIN LOOP — update + draw ~60 times a second
+// ============================================================
+let lastT = performance.now();
+function frame(now) {
+  const dt = Math.min(.05, (now - lastT) / 1000); lastT = now; time += dt;
+  idle += dt; hitT = Math.max(0, hitT - dt); if (gone) goneT += dt;
+  shakeT = Math.max(0, shakeT - dt); bannerT = Math.max(0, bannerT - dt);
+  shownHp += (hp - shownHp) * Math.min(1, dt * 10);   // health bar slides down smoothly
+
+  // falling dots: accelerate down until they reach their row, then a little squash on landing
+  grid.forEach(col => col.forEach((it, r) => {
+    if (it.y < r) { it.vy += dt * 45; it.y = Math.min(r, it.y + it.vy * dt); if (it.y === r) { it.vy = 0; it.s = .78; } }
+    it.s += (1 - it.s) * Math.min(1, dt * 12);
+  }));
+
+  // screen shake: nudge the whole scene by a random amount that fades out
+  ctx.save();
+  if (shakeT > 0) ctx.translate((Math.random() - .5) * 20 * shakeT, (Math.random() - .5) * 20 * shakeT);
+  ctx.drawImage(bg, -10, -10, W + 20, H + 20);   // drawn slightly oversize so shaking never shows an edge
+  const ts = Math.max(12, ms * .32);
+  drawTorch(Math.max(ts * 1.5, W * .1), my - ms * .1, ts);
+  drawTorch(W - Math.max(ts * 1.5, W * .1), my - ms * .1, ts);
+
+  // room title
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.font = `${Math.round(Math.min(34, W * .075))}px 'Lilita One', sans-serif`;
+  ctx.lineWidth = 6; ctx.strokeStyle = INK; ctx.lineJoin = 'round';
+  const title = (monster.boss ? 'BOSS  ·  ' : 'Room ' + level + '  ·  ') + monster.name;
+  ctx.strokeText(title, W / 2, top * .55); ctx.fillStyle = monster.boss ? '#ff9f8a' : '#ffe2a8'; ctx.fillText(title, W / 2, top * .55);
+
+  if (!gone) { drawMonster(); if (monster.boss) drawBubble(); } else drawChest();
+
+  // HEALTH HEARTS: 5 hearts (7 for bosses) that drain from the top down
+  const nH = monster.boss ? 7 : 5, per = maxHp / nH;
+  const hsz = Math.min(hpH, hpW / (nH * 1.12)), gap = hsz * 1.12;
+  for (let i = 0; i < nH; i++) {
+    const fill = Math.max(0, Math.min(1, shownHp / per - i));   // 0 = empty, 1 = full
+    const pop = 1 + (heartPop[i] || 0) * .5;                     // bounce when a heart runs out
+    ctx.save(); ctx.translate(W / 2 + (i - (nH - 1) / 2) * gap, hpY + hpH / 2); ctx.scale(pop, pop);
+    const hs = hsz * .5;
+    heartPath(hs); ctx.fillStyle = '#3b2f48'; ctx.fill();          // empty socket
+    if (fill > 0) {
+      ctx.save(); heartPath(hs); ctx.clip();
+      ctx.fillStyle = ITEMS[0].dark; ctx.fillRect(-hs * 1.3, hs * .72 - hs * 1.5 * fill, hs * 2.6, hs * 1.5 * fill);
+      ctx.fillStyle = ITEMS[0].base; ctx.fillRect(-hs * 1.3, hs * .72 - hs * 1.5 * fill, hs * 2.2, hs * 1.5 * fill - hs * .2);
+      ctx.fillStyle = ITEMS[0].light; ctx.beginPath(); ctx.ellipse(-hs * .45, -hs * .35, hs * .22, hs * .13, -.6, 0, 7);
+      if (fill > .8) ctx.fill();
+      ctx.restore();
+    }
+    heartPath(hs); ctx.lineWidth = Math.max(2.5, hs * .2); ctx.lineJoin = 'round'; ctx.strokeStyle = INK; ctx.stroke();
+    ctx.restore();
+    if (heartPop[i]) heartPop[i] = Math.max(0, heartPop[i] - dt * 5);
+  }
+
+  // board slab
+  const pad = cs * .18;
+  rr(bx - pad, by - pad, bs + pad * 2, bs + pad * 2, cs * .32); ctx.fillStyle = '#2a2236'; ctx.fill();
+  ctx.lineWidth = 5; ctx.strokeStyle = INK; ctx.stroke();
+  rr(bx - pad + 6, by - pad + 6, bs + pad * 2 - 12, 6, 3); ctx.fillStyle = 'rgba(255,255,255,.08)'; ctx.fill();
+  ctx.fillStyle = 'rgba(0,0,0,.28)';
+  for (let c = 0; c < N; c++) for (let r = 0; r < N; r++) { const [x, y] = center(c, r); ctx.beginPath(); ctx.arc(x, y, cs * .4, 0, 7); ctx.fill(); }
+  if (flash) { rr(bx - pad, by - pad, bs + pad * 2, bs + pad * 2, cs * .32); ctx.globalAlpha = flash.a * .35; ctx.fillStyle = flash.col; ctx.fill(); ctx.globalAlpha = 1; flash.a -= dt * 2; if (flash.a <= 0) flash = null; }
+
+  // connection line (ink underneath, colour on top) + a line to the finger
+  if (path.length) {
+    const col = ITEMS[grid[path[0].c][path[0].r].t].base;
+    const pts = path.map(p => center(p.c, p.r));
+    if (dragging && !loop) pts.push([ptr.x, ptr.y]);
+    for (const [w, s] of [[cs * .26, INK], [cs * .15, col]]) {
+      ctx.beginPath(); pts.forEach(([x, y]) => ctx.lineTo(x, y));
+      ctx.lineWidth = w; ctx.lineCap = ctx.lineJoin = 'round'; ctx.strokeStyle = s; ctx.stroke();
+    }
+  }
+
+  // hint: if nobody has touched anything for a while, two matching dots do a little hop
+  const hint = idle > 5 && !dragging && !won && ov.hidden && settled() ? findPair() : null;
+  for (let c = 0; c < N; c++) for (let r = 0; r < N; r++) {
+    const it = grid[c][r]; if (!it) continue;
+    const [x] = center(c, r), y = by + cs * (it.y + .5);
+    if (y < by - cs * .5) continue;                         // still above the board, hidden
+    let k = it.s;
+    if (path.some(p => p.c === c && p.r === r)) k *= 1.14;
+    if (hint && hint.some(p => p.c === c && p.r === r)) k *= 1 + Math.abs(Math.sin(time * 6)) * .14;
+    drawItem(it.rock ? -1 : it.t, x, y, cs * .36 * k);
+  }
+
+  // treasures flying up to bonk the monster (curved path, shrinking as they go)
+  flyers = flyers.filter(f => {
+    f.k += dt / .45;
+    const t = Math.max(0, Math.min(1, f.k)), e = t * t;
+    const cx = (f.x0 + mx) / 2 + (f.x0 < mx ? -80 : 80), cy = Math.min(f.y0, my) - 60;
+    const x = (1 - e) ** 2 * f.x0 + 2 * (1 - e) * e * cx + e * e * mx;
+    const y = (1 - e) ** 2 * f.y0 + 2 * (1 - e) * e * cy + e * e * my;
+    drawItem(f.t, x, y, cs * .36 * (1 - e * .5));
+    if (f.k >= 1) { bonk(monster.boss && f.t === monster.weak ? 3 : 1); return false; }
+    return true;
+  });
+
+  // sparkle particles (little cel stars with gravity)
+  parts = parts.filter(p => {
+    p.life -= dt * 1.4; p.vy += 600 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.rot += dt * 6;
+    if (p.life <= 0) return false;
+    ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot); ctx.globalAlpha = Math.min(1, p.life * 2);
+    star(p.size); ctx.fillStyle = p.col; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = INK; ctx.stroke();
+    ctx.restore();
+    return true;
+  });
+
+  // big "BOSS!" banner that zooms in and fades when a boss room starts
+  if (bannerT > 0) {
+    const a = Math.min(1, bannerT * 2), z = 1 + (1.8 - bannerT) * .15;
+    ctx.save(); ctx.globalAlpha = a; ctx.translate(W / 2, by - cs * 1.2); ctx.scale(z, z); ctx.rotate(-.06);
+    ctx.font = `${Math.round(Math.min(96, W * .2))}px 'Lilita One', sans-serif`;
+    ctx.lineWidth = 12; ctx.strokeStyle = INK; ctx.strokeText('BOSS!', 0, 0);
+    ctx.fillStyle = '#ff5a3c'; ctx.fillText('BOSS!', 0, 0);
+    ctx.restore();
+  }
+
+  ctx.restore();   // undo the screen-shake offset
+  requestAnimationFrame(frame);
+}
+
+addEventListener('resize', layout);
+layout();
+startLevel(); ov.hidden = false;      // show the board behind the start card
+requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>
