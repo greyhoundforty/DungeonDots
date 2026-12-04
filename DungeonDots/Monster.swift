@@ -21,18 +21,21 @@ struct MonsterSpec {
     var horns = false
     var fangs = false
     var slit = false            // dragon-style slit pupils
+    /// Extra "what is it made of" detail drawn on top of the cel shading (see MonsterArt).
+    enum Material { case flat, jelly, stone, spirit, fur, plush, scales }
+    var material = Material.flat
     var tone: Tone
     var iris: UIColor
     var boss = false
     var weak = 0                // boss only: the treasure type that does 3x damage
 
     static let all: [MonsterSpec] = [
-        MonsterSpec(name: "Gloop", tone: Tone(0x7fe07a, 0x3f9e4f, 0xe3ffd0), iris: UIColor(hex: 0x1f8a9e)),
-        MonsterSpec(name: "Batty", wings: true, fangs: true, tone: Tone(0x9b7ff0, 0x5d43b5, 0xe6dcff), iris: UIColor(hex: 0xe0457b)),
-        MonsterSpec(name: "Rocky", shape: .rock, tone: Tone(0xb3a79c, 0x766a61, 0xefe7df), iris: UIColor(hex: 0xf08a20)),
-        MonsterSpec(name: "Boo", shape: .ghost, tone: Tone(0xeef3ff, 0xaeb9df, 0xffffff), iris: UIColor(hex: 0x6c5ce7)),
-        MonsterSpec(name: "Cyclops", eyes: 1, horns: true, tone: Tone(0xff9cc4, 0xcf5a8c, 0xffe0ee), iris: UIColor(hex: 0x2f8cff)),
-        MonsterSpec(name: "Dragon Pup", wings: true, horns: true, fangs: true, slit: true,
+        MonsterSpec(name: "Gloop", material: .jelly, tone: Tone(0x7fe07a, 0x3f9e4f, 0xe3ffd0), iris: UIColor(hex: 0x1f8a9e)),
+        MonsterSpec(name: "Batty", wings: true, fangs: true, material: .fur, tone: Tone(0x9b7ff0, 0x5d43b5, 0xe6dcff), iris: UIColor(hex: 0xe0457b)),
+        MonsterSpec(name: "Rocky", shape: .rock, material: .stone, tone: Tone(0xb3a79c, 0x766a61, 0xefe7df), iris: UIColor(hex: 0xf08a20)),
+        MonsterSpec(name: "Boo", shape: .ghost, material: .spirit, tone: Tone(0xeef3ff, 0xaeb9df, 0xffffff), iris: UIColor(hex: 0x6c5ce7)),
+        MonsterSpec(name: "Cyclops", eyes: 1, horns: true, material: .plush, tone: Tone(0xff9cc4, 0xcf5a8c, 0xffe0ee), iris: UIColor(hex: 0x2f8cff)),
+        MonsterSpec(name: "Dragon Pup", wings: true, horns: true, fangs: true, slit: true, material: .scales,
                     tone: Tone(0xff8a4c, 0xc74d1f, 0xffd9bd), iris: UIColor(hex: 0xf5b400)),
     ]
 
@@ -91,6 +94,218 @@ enum MonsterArt {
 
     static let frame = CGSize(width: S * 3, height: S * 3)   // body + face overlays share this frame
 
+    /// Debug switch: launch with `DD_CLASSIC_ART=1` to draw the original flat monsters, so a
+    /// redesign can be compared with the old art from one build (see `mise run sim`).
+    static let classicArt = ProcessInfo.processInfo.environment["DD_CLASSIC_ART"] != nil
+
+    // MARK: Jelly (Gloop) — translucent gel look
+    //
+    // The gel feel comes from a few extra *flat* shapes on top of the normal cel shading,
+    // so it still matches the rest of the art: a darker "core" lump sitting low in the
+    // body, a light meniscus line where the gel meets the floor, tiny trapped bubbles and
+    // a drip hanging off the lower-left. All sizes are fractions of S, y-down.
+
+    typealias Material = MonsterSpec.Material
+
+    // MARK: Stone (Rocky) — chiselled rock with strata, moss and crystals
+    //
+    // Same idea as the jelly: a few flat shapes on top of the cel shading. A pale facet on
+    // the top face, two rock-layer lines, a tuft of moss growing from the top-right corner,
+    // and two crystals poking out behind the left shoulder.
+
+    private static let mossTone = Tone(0x7bc255, 0x3f7d33, 0xc8f2a0)
+    private static let crystalTone = Tone(0x7fd6ff, 0x3f8fc4, 0xe0f6ff)
+
+    /// A cluster of crystals behind the left shoulder plus one growing sideways out of the
+    /// lower right (drawn before the body, so its outline hides their roots). Wide bases and
+    /// a bright tone keep them reading as crystals, not horns.
+    static func stoneCrystals(_ g: CGContext) {
+        let shards: [(pts: [(CGFloat, CGFloat)], r: CGFloat)] = [
+            // Blunt, many-sided tips (five points, no sharp apex) so they read as cute gems, not horns.
+            ([(-0.9, -0.25), (-0.99, -0.78), (-0.87, -0.95), (-0.7, -0.88), (-0.6, -0.55)], 0.34),   // tall, left
+            ([(-0.68, -0.58), (-0.7, -0.95), (-0.56, -1.04), (-0.4, -0.96), (-0.3, -0.7)], 0.3),     // medium
+            ([(0.8, 0.3), (1.06, 0.14), (1.13, 0.28), (1.02, 0.5), (0.92, 0.62)], 0.26),            // lower right
+        ]
+        for s in shards {
+            Art.cel(g, Art.poly(S, s.pts), crystalTone, r: S * s.r, highlight: CGPoint(x: -0.05, y: 0),
+                    shadow: 0.22, line: 0.2)
+        }
+    }
+
+    /// Top facet, strata lines and a moss tuft.
+    static func stoneDetails(_ g: CGContext, _ m: MonsterSpec) {
+        g.saveGState()
+        // pale facet on the top face, as if the stone were chiselled flat there
+        g.addPath(Art.poly(S, [(-0.45, -0.7), (0.35, -0.73), (0.55, -0.58), (-0.1, -0.48)]))
+        g.setFillColor(m.tone.light.withAlphaComponent(0.45).cgColor)
+        g.fillPath()
+        // two curved layer lines across the lower body
+        g.setStrokeColor(m.tone.dark.withAlphaComponent(0.9).cgColor)
+        g.setLineWidth(S * 0.04); g.setLineCap(.round)
+        g.addPath(Art.shape(S) { p in p.move(-0.8, 0.32); p.quad(0, 0.4, 0.8, 0.3) })
+        g.addPath(Art.shape(S) { p in p.move(-0.82, 0.54); p.quad(0, 0.62, 0.8, 0.52) })
+        g.addPath(Art.shape(S) { p in p.move(0.1, 0.62); p.quad(0.4, 0.66, 0.78, 0.62) })   // short third layer
+        g.strokePath()
+        // little pits and chips in the surface
+        g.setFillColor(m.tone.dark.withAlphaComponent(0.7).cgColor)
+        for (x, y, r) in [(-0.55, 0.66, 0.045), (0.5, 0.46, 0.04), (0.64, -0.2, 0.035), (-0.7, 0.0, 0.03)] as [(CGFloat, CGFloat, CGFloat)] {
+            g.fillEllipse(in: CGRect(x: (x - r) * S, y: (y - r) * S, width: 2 * r * S, height: 2 * r * S))
+        }
+        g.restoreGState()
+        // moss tuft growing over the top-right corner (own outline, so it reads as a separate thing)
+        let moss = Art.shape(S) { p in
+            p.move(0.38, -0.72)
+            p.curve(0.45, -0.95, 0.8, -0.9, 0.88, -0.55)
+            p.quad(0.76, -0.5, 0.7, -0.58)
+            p.quad(0.62, -0.45, 0.54, -0.6)
+            p.quad(0.46, -0.52, 0.38, -0.72)
+            p.close()
+        }
+        Art.cel(g, moss, mossTone, r: S * 0.3, highlight: CGPoint(x: -0.1, y: -0.2), shadow: 0.15, line: 0.18)
+    }
+
+    // MARK: Spirit (Boo) — a soft glowing ghost
+    //
+    // A pale glow in the middle of the body, two cloth-fold lines near the hem, a few
+    // floating motes and wisps of mist under the wavy hem.
+
+    /// The ghost is already near-white, so a white inner glow can't show. Instead a soft
+    /// blue-white AURA sits behind the body (drawn before it): two see-through copies of the
+    /// body shape, scaled up, so a glowing rim peeks out all around the outline.
+    static func spiritAura(_ g: CGContext, _ m: MonsterSpec) {
+        let glow = UIColor(hex: 0x9fd8ff)
+        for (k, a) in [(1.2, 0.14), (1.1, 0.24)] as [(CGFloat, CGFloat)] {
+            var grow = CGAffineTransform(scaleX: k, y: k)
+            if let halo = bodyPath(.ghost).copy(using: &grow) {
+                g.addPath(halo); g.setFillColor(glow.withAlphaComponent(a).cgColor); g.fillPath()
+            }
+        }
+    }
+
+    static func spiritDetails(_ g: CGContext, _ m: MonsterSpec) {
+        g.saveGState()
+        // inner glow: a cool see-through oval behind where the face goes
+        g.setFillColor(UIColor(hex: 0xbfe6ff, alpha: 0.5).cgColor)
+        g.fillEllipse(in: CGRect(x: -0.6 * S, y: -0.4 * S, width: 1.2 * S, height: 1.0 * S))
+        // cloth folds running down to the hem
+        g.setStrokeColor(m.tone.dark.withAlphaComponent(0.85).cgColor)
+        g.setLineWidth(S * 0.035); g.setLineCap(.round)
+        g.addPath(Art.shape(S) { p in p.move(-0.52, 0.3); p.quad(-0.42, 0.55, -0.5, 0.78) })
+        g.addPath(Art.shape(S) { p in p.move(0.08, 0.34); p.quad(0.18, 0.58, 0.1, 0.8) })
+        g.addPath(Art.shape(S) { p in p.move(0.6, 0.28); p.quad(0.52, 0.5, 0.58, 0.7) })
+        g.strokePath()
+        // floating motes
+        g.setFillColor(UIColor.white.withAlphaComponent(0.95).cgColor)
+        for (x, y, r) in [(0.62, -0.5, 0.04), (-0.68, 0.12, 0.03), (0.58, 0.3, 0.045)] as [(CGFloat, CGFloat, CGFloat)] {
+            g.fillEllipse(in: CGRect(x: (x - r) * S, y: (y - r) * S, width: 2 * r * S, height: 2 * r * S))
+        }
+        // mist wisps: short S-curls that trail DOWN from the hem like smoke (sideways arcs read as a frown)
+        g.setStrokeColor(UIColor(hex: 0xcfeaff, alpha: 0.75).cgColor)
+        g.setLineWidth(S * 0.035)
+        for (x, len) in [(-0.55, 0.16), (0.0, 0.22), (0.5, 0.16)] as [(CGFloat, CGFloat)] {
+            g.addPath(Art.shape(S) { p in
+                p.move(x, 0.93)
+                p.curve(x - 0.07, 0.93 + len * 0.4, x + 0.07, 0.93 + len * 0.7, x, 0.93 + len)
+            })
+        }
+        g.strokePath()
+        g.restoreGState()
+    }
+
+    // MARK: Fur (Batty) — fuzzy bat with round ears, a chest fringe and fur flicks
+
+    /// Two big rounded ears behind the head (drawn before the body). Rounded tops keep them cuddly.
+    static func furEars(_ g: CGContext, _ m: MonsterSpec) {
+        for sd: CGFloat in [-1, 1] {
+            let pts: [(CGFloat, CGFloat)] = [(-0.72, -0.5), (-0.86, -0.95), (-0.72, -1.12), (-0.5, -1.02), (-0.34, -0.78)]
+            Art.cel(g, Art.poly(S, pts.map { (sd * -$0.0, $0.1) }), m.tone, r: S * 0.3, highlight: CGPoint(x: -0.1, y: 0), shadow: 0.2, line: 0.2)
+        }
+    }
+
+    /// Light chest patch plus short dark fur flicks on the sides.
+    static func furDetails(_ g: CGContext, _ m: MonsterSpec) {
+        g.saveGState()
+        // a soft round chest patch (a zig-zag fringe here read as a row of teeth, so keep it round)
+        g.setFillColor(m.tone.light.withAlphaComponent(0.5).cgColor)
+        g.fillEllipse(in: CGRect(x: -0.42 * S, y: 0.4 * S, width: 0.84 * S, height: 0.34 * S))
+        g.setStrokeColor(m.tone.dark.withAlphaComponent(0.85).cgColor)
+        g.setLineWidth(S * 0.035); g.setLineCap(.round)
+        for sd: CGFloat in [-1, 1] {
+            for y: CGFloat in [0.02, 0.2, 0.38] {
+                g.addPath(Art.shape(S) { p in p.move(sd * 0.8, y); p.line(sd * 0.7, y + 0.1) })
+            }
+        }
+        g.strokePath()
+        g.restoreGState()
+    }
+
+    // MARK: Plush (Cyclops) — soft spotted toy: darker spots and a light belly patch
+
+    static func plushDetails(_ g: CGContext, _ m: MonsterSpec) {
+        g.saveGState()
+        g.setFillColor(m.tone.light.withAlphaComponent(0.5).cgColor)
+        g.fillEllipse(in: CGRect(x: -0.42 * S, y: 0.38 * S, width: 0.84 * S, height: 0.36 * S))
+        g.setFillColor(m.tone.dark.withAlphaComponent(0.45).cgColor)
+        for (x, y, r) in [(-0.62, -0.32, 0.09), (0.64, -0.12, 0.07), (-0.66, 0.3, 0.1), (0.6, 0.42, 0.08), (0.16, -0.66, 0.06), (-0.3, -0.62, 0.05)] as [(CGFloat, CGFloat, CGFloat)] {
+            g.fillEllipse(in: CGRect(x: (x - r) * S, y: (y - r) * S, width: 2 * r * S, height: 2 * r * S))
+        }
+        g.restoreGState()
+    }
+
+    // MARK: Scales (Dragon Pup) — a pale belly plate with segment lines and side scales
+
+    static func scaleDetails(_ g: CGContext, _ m: MonsterSpec) {
+        g.saveGState()
+        g.setFillColor(m.tone.light.withAlphaComponent(0.6).cgColor)
+        g.fillEllipse(in: CGRect(x: -0.5 * S, y: 0.28 * S, width: 1.0 * S, height: 0.5 * S))
+        g.setStrokeColor(m.tone.dark.withAlphaComponent(0.7).cgColor)
+        g.setLineWidth(S * 0.03); g.setLineCap(.round)
+        for (y, half) in [(0.42, 0.4), (0.54, 0.44), (0.66, 0.36)] as [(CGFloat, CGFloat)] {
+            g.addPath(Art.shape(S) { p in p.move(-half, y); p.quad(0, y + 0.05, half, y) })
+        }
+        // little "U" scales on both flanks
+        for sd: CGFloat in [-1, 1] {
+            for (x, y) in [(0.74, -0.02), (0.7, 0.2), (0.78, 0.4)] as [(CGFloat, CGFloat)] {
+                g.addPath(Art.shape(S) { p in p.move(sd * x - 0.07, y); p.quad(sd * x, y + 0.09, sd * x + 0.07, y) })
+            }
+        }
+        g.strokePath()
+        g.restoreGState()
+    }
+
+    /// A drip hanging off the bottom-left edge. Drawn BEFORE the body so the body outline covers its top.
+    static func jellyDrip(_ g: CGContext, _ m: MonsterSpec) {
+        let drip = Art.shape(S) { p in
+            p.move(-1.0, 0.58)
+            p.quad(-1.18, 0.92, -1.0, 1.04)      // down the outside edge to a rounded tip
+            p.quad(-0.82, 0.94, -0.86, 0.62)     // and back up into the body
+            p.close()
+        }
+        Art.cel(g, drip, m.tone, r: S * 0.12, highlight: CGPoint(x: -0.2, y: 0.1), shadow: 0.2, line: 0.4)
+    }
+
+    /// Inner core, base meniscus, bubbles and a pin-prick glint, all kept inside the body outline.
+    static func jellyDetails(_ g: CGContext, _ m: MonsterSpec) {
+        g.saveGState()
+        // denser lump low in the body: a see-through darker blob
+        g.setFillColor(m.tone.dark.withAlphaComponent(0.5).cgColor)
+        g.fillEllipse(in: CGRect(x: -0.46 * S, y: 0.36 * S, width: 0.92 * S, height: 0.34 * S))
+        // meniscus: a thin light ellipse hugging the floor edge, where gel catches the light
+        g.setFillColor(m.tone.light.withAlphaComponent(0.45).cgColor)
+        g.fillEllipse(in: CGRect(x: -0.7 * S, y: 0.6 * S, width: 1.4 * S, height: 0.1 * S))
+        // trapped bubbles: ring + tiny glint, big to small
+        g.setStrokeColor(m.tone.light.withAlphaComponent(0.9).cgColor)
+        g.setLineWidth(S * 0.03)
+        for (x, y, r) in [(-0.58, 0.42, 0.075), (0.52, 0.3, 0.05), (-0.28, 0.6, 0.035), (0.3, 0.55, 0.03)] as [(CGFloat, CGFloat, CGFloat)] {
+            g.strokeEllipse(in: CGRect(x: (x - r) * S, y: (y - r) * S, width: 2 * r * S, height: 2 * r * S))
+        }
+        g.setFillColor(UIColor.white.withAlphaComponent(0.9).cgColor)
+        g.fillEllipse(in: CGRect(x: -0.6 * S, y: 0.385 * S, width: 0.03 * S, height: 0.03 * S))
+        // small second glint under the big highlight, like a wet surface
+        g.fillEllipse(in: CGRect(x: -0.3 * S, y: -0.74 * S, width: 0.07 * S, height: 0.07 * S))
+        g.restoreGState()
+    }
+
     /// Body: horns behind, body with a big hard shadow + rim light, blush, rock cracks
     static func body(_ m: MonsterSpec) -> SKTexture {
         Art.centered(frame) { g in
@@ -103,8 +318,24 @@ enum MonsterArt {
                     Art.cel(g, horn, Palette.horn, r: S * 0.4)
                 }
             }
+            let mat = classicArt ? Material.flat : m.material
+            // pieces that stick out are drawn BEFORE the body, so the body outline covers their roots
+            if mat == .jelly { jellyDrip(g, m) }
+            if mat == .stone { stoneCrystals(g) }
+            if mat == .spirit { spiritAura(g, m) }
+            if mat == .fur { furEars(g, m) }
             Art.cel(g, bodyPath(m.shape), m.tone, r: S, highlight: CGPoint(x: -0.42, y: -0.48),
                     shadow: 0.24, rim: true, line: 0.11)
+            // surface detail goes on top of the shading, under the blush and face
+            switch mat {
+            case .jelly: jellyDetails(g, m)
+            case .stone: stoneDetails(g, m)
+            case .spirit: spiritDetails(g, m)
+            case .fur: furDetails(g, m)
+            case .plush: plushDetails(g, m)
+            case .scales: scaleDetails(g, m)
+            case .flat: break
+            }
             if m.shape == .rock {
                 let crack = Art.shape(S) { p in p.move(0.45, -0.78); p.line(0.35, -0.5); p.line(0.5, -0.35) }
                 g.addPath(crack); g.setStrokeColor(Palette.ink.cgColor); g.setLineWidth(S * 0.05)
