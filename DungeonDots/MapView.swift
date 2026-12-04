@@ -19,7 +19,7 @@ struct MapView: View {
 
     var body: some View {
         ZStack {
-            Color(hex: 0x17111f).opacity(0.94).ignoresSafeArea()   // nearly solid: the chest and board stay out of the way
+            Color.black.opacity(0.12).ignoresSafeArea()   // light dim: the hazy scene behind is already blurred and grey
             VStack(spacing: 6) {
                 OutlinedText(text: state.cardTitle, size: 34, color: Color(hex: 0xffe2a8))
                     .padding(.top, 8)
