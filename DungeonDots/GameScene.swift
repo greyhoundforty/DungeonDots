@@ -14,6 +14,7 @@ final class Dot {
     var type: Int { tile.type }
     var rock: Bool { tile.rock }
     var bomb: Bool { tile.bomb }
+    var key: Bool { tile.key }
     var y: CGFloat          // the row it's DRAWN at; falls toward its real row (can start above the board)
     var vy: CGFloat = 0     // falling speed, in rows per second
     let node = SKNode()     // moves around; grows a little while it's part of your chain
@@ -29,7 +30,12 @@ final class Dot {
     /// Swap the picture after the tile's `type`, `rock` or `bomb` changes. Bombs also bounce gently
     /// (on the node, so it doesn't fight the sprite's landing squash or the hint hop) so they read as "tap me".
     func refresh() {
-        sprite.texture = bomb ? Art.bombTexture : (rock ? Art.rockTexture : Art.itemTextures[type])
+        sprite.texture = key ? Art.keyTexture : (bomb ? Art.bombTexture : (rock ? Art.rockTexture : Art.itemTextures[type]))
+        if key, node.action(forKey: "key") == nil {
+            // a gentle wiggle so the key stands out from the treasures
+            let wiggle = SKAction.sequence([.rotate(toAngle: 0.14, duration: 0.5), .rotate(toAngle: -0.14, duration: 0.5)])
+            node.run(.repeatForever(wiggle), withKey: "key")
+        }
         if bomb, node.action(forKey: "bomb") == nil {
             let bounce = SKAction.sequence([.scale(to: 1.1, duration: 0.45), .scale(to: 0.95, duration: 0.45)])
             node.run(.repeatForever(bounce), withKey: "bomb")
@@ -45,6 +51,7 @@ final class GameScene: SKScene {
     let bossEvery = 4            // every 4th room is a boss
     let stompEvery = 3           // a boss stomps after every 3rd move
     let maxRocks = 8             // never more rubble than this
+    let keyChance = 0.03         // chance each new treasure is a key (one at a time); drop it to the bottom row for a bonus chest
     let bombChain = 6            // a chain this long leaves a bomb behind (tap it: clears the 3x3 around it)
     let hintDelay: TimeInterval = 5
 
@@ -242,7 +249,7 @@ final class GameScene: SKScene {
         fxLayer.removeAllChildren()
         dotLayer.removeAllChildren()
         dots = [:]
-        board = Board(n: N, colors: colors, maxRocks: maxRocks)
+        board = Board(n: N, colors: colors, maxRocks: maxRocks, keyChance: keyChance)
         // every dot starts above the board so they all rain down into place
         for c in 0..<N {
             for r in 0..<N { addDot(for: board.grid[c][r], y: CGFloat(r - N - 1) - CGFloat(c) * 0.3) }
@@ -336,6 +343,11 @@ final class GameScene: SKScene {
             hint = pair
             let hop = SKAction.sequence([.scale(to: 1.15, duration: 0.15), .scale(to: 1, duration: 0.15)])
             for cell in pair { dot(cell).sprite.run(.repeatForever(hop), withKey: "hint") }
+        }
+
+        // A key that has dropped onto the bottom row (and everything has landed) opens a bonus chest
+        if !won, !dragging, state.screen == .playing, settled, let opened = board.collectKeys() {
+            openBonusChest(opened)
         }
 
         monster?.look(at: pointer)
@@ -575,6 +587,49 @@ final class GameScene: SKScene {
         Haptics.pop()
     }
 
+    /// The key reached the bottom: it turns, a bonus chest pops up over the board and spills gold coins
+    /// that fly to the monster (2 bonks each).
+    private func openBonusChest(_ result: ClearResult) {
+        clearHint()
+        guard let gone = result.removed.first, let keyDot = dots.removeValue(forKey: gone.tile.id) else { return }
+        let at = center(gone.cell.c, CGFloat(gone.cell.r))
+        keyDot.node.run(.sequence([.group([.scale(to: 1.8, duration: 0.25), .fadeOut(withDuration: 0.25)]), .removeFromParent()]))
+        for s in result.spawned { addDot(for: s.tile, y: CGFloat(s.offset) - 0.6) }   // the column refills
+        if result.rerolled { refreshDots() }
+        Synth.shared.unlock()
+        Haptics.success()
+        burst(at: at, color: Palette.gold.base, count: 12, power: 1.3)
+
+        let chest = SKNode()
+        chest.addChild(SKSpriteNode(texture: Art.chestBase))
+        let lid = SKSpriteNode(texture: Art.chestLid)
+        lid.anchorPoint = Art.chestLidAnchor
+        lid.position = CGPoint(x: 0, y: 0.1 * MonsterArt.S)
+        chest.addChild(lid)
+        chest.addChild(SKSpriteNode(texture: Art.chestLock))
+        let spot = CGPoint(x: bx + bs / 2, y: by + bs / 2)
+        chest.position = spot
+        chest.zPosition = 8
+        chest.setScale(0.01)
+        fxLayer.addChild(chest)
+        let full = cs * 1.3 / MonsterArt.S
+        let pop = SKAction.scale(to: full, duration: 0.3)
+        pop.timingMode = .easeOut
+        lid.run(.sequence([.wait(forDuration: 0.35), .rotate(toAngle: 0.5, duration: 0.4)]))
+        chest.run(.sequence([
+            pop,
+            .wait(forDuration: 0.3),
+            .run { [weak self] in
+                guard let self else { return }
+                self.burst(at: spot, color: Palette.gold.base, count: 14, power: 1.4)
+                for i in 0..<4 { self.fly(type: -3, from: spot, delay: Double(i) * 0.12) }
+            },
+            .wait(forDuration: 0.8),
+            .group([.fadeOut(withDuration: 0.3), .scale(to: full * 0.6, duration: 0.3)]),
+            .removeFromParent(),
+        ]))
+    }
+
     /// Where on the board a tile is right now
     private func columnCell(of tile: Tile) -> Cell? {
         for c in 0..<N { for r in 0..<N where board.grid[c][r] === tile { return Cell(c: c, r: r) } }
@@ -583,7 +638,7 @@ final class GameScene: SKScene {
 
     /// Send a treasure flying in an arc up to the monster; it bonks when it lands
     private func fly(type t: Int, from start: CGPoint, delay: TimeInterval) {
-        let s = SKSpriteNode(texture: t == -2 ? Art.bombTexture : (t < 0 ? Art.rockTexture : Art.itemTextures[t]))
+        let s = SKSpriteNode(texture: t == -3 ? Art.itemTextures[3] : (t == -2 ? Art.bombTexture : (t < 0 ? Art.rockTexture : Art.itemTextures[t])))
         s.size = CGSize(width: dotSize, height: dotSize)
         s.position = start
         s.zPosition = 5
@@ -601,7 +656,7 @@ final class GameScene: SKScene {
             .group([follow, shrink]),
             .run { [weak self] in
                 guard let self else { return }
-                self.bonk(self.spec.boss && t == self.spec.weak ? 3 : 1)
+                self.bonk(self.spec.boss && t == self.spec.weak ? 3 : (t == -3 ? 2 : 1))   // -3 = a bonus-chest coin
             },
             .removeFromParent(),
         ]))

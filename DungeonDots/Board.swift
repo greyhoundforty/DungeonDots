@@ -17,6 +17,9 @@ final class Tile {
     var type: Int
     var rock = false
     var bomb = false        // a power-up: can't be chained, tap it to clear the 3x3 around it
+    var key = false         // a power-up: can't be chained; drop it to the bottom row to open a bonus chest
+    /// An ordinary treasure: the only kind that can be matched, re-coloured or turned to rubble
+    var plain: Bool { !rock && !bomb && !key }
     init(id: Int, type: Int) { self.id = id; self.type = type }
 }
 
@@ -42,16 +45,19 @@ final class Board {
     let colors: Int             // how many treasure types are in play
     let maxRocks: Int           // never more rubble than this
     let maxBombs: Int           // never more bombs waiting on the board than this
+    /// Chance that each new treasure that drops in is a key (0 = never). At most one key is on the board at a time.
+    var keyChance: Double
 
     /// grid[col][row]; row 0 is the top. Always full: clearing and refilling happen in one step.
     private(set) var grid: [[Tile]] = []
     private var nextID = 0
 
-    init(n: Int, colors: Int, maxRocks: Int, maxBombs: Int = 3) {
+    init(n: Int, colors: Int, maxRocks: Int, maxBombs: Int = 3, keyChance: Double = 0) {
         self.n = n
         self.colors = colors
         self.maxRocks = maxRocks
         self.maxBombs = maxBombs
+        self.keyChance = keyChance
         grid = (0..<n).map { _ in (0..<n).map { _ in makeTile() } }
         ensureMove()
     }
@@ -67,6 +73,7 @@ final class Board {
 
     var rockCount: Int { grid.joined().filter { $0.rock }.count }
     var bombCount: Int { grid.joined().filter { $0.bomb }.count }
+    var keyCount: Int { grid.joined().filter { $0.key }.count }
 
     /// Does a chain this long earn a bomb? (Only if the board isn't already full of them.)
     func earnsBomb(chainLength: Int, needed: Int) -> Bool { chainLength >= needed && bombCount < maxBombs }
@@ -75,7 +82,7 @@ final class Board {
 
     /// Two neighbouring matching treasures (never rubble), if there are any
     func findPair() -> [Cell]? {
-        func match(_ a: Tile, _ b: Tile) -> Bool { !a.rock && !b.rock && !a.bomb && !b.bomb && a.type == b.type }
+        func match(_ a: Tile, _ b: Tile) -> Bool { a.plain && b.plain && a.type == b.type }
         for c in 0..<n {
             for r in 0..<n {
                 if c < n - 1, match(grid[c][r], grid[c + 1][r]) { return [Cell(c: c, r: r), Cell(c: c + 1, r: r)] }
@@ -91,7 +98,7 @@ final class Board {
     func ensureMove() -> Bool {
         var changed = false
         while findPair() == nil {
-            for tile in grid.joined() where !tile.rock && !tile.bomb { tile.type = Int.random(in: 0..<colors) }
+            for tile in grid.joined() where tile.plain { tile.type = Int.random(in: 0..<colors) }
             changed = true
         }
         return changed
@@ -102,7 +109,7 @@ final class Board {
     /// Every treasure of one colour (what a square grabs). Rubble is never included.
     func cells(ofType type: Int) -> [Cell] {
         var all: [Cell] = []
-        for c in 0..<n { for r in 0..<n where !grid[c][r].rock && !grid[c][r].bomb && grid[c][r].type == type { all.append(Cell(c: c, r: r)) } }
+        for c in 0..<n { for r in 0..<n where grid[c][r].plain && grid[c][r].type == type { all.append(Cell(c: c, r: r)) } }
         return all
     }
 
@@ -142,7 +149,7 @@ final class Board {
         for dc in -1...1 {
             for dr in -1...1 {
                 let nb = Cell(c: cell.c + dc, r: cell.r + dr)
-                if contains(nb) { cells.append(nb) }
+                if contains(nb), !self[nb].key { cells.append(nb) }     // a blast never destroys a key
             }
         }
         var result = remove(cells)
@@ -156,10 +163,17 @@ final class Board {
         result.removed = cells.map { (cell: $0, tile: self[$0]) }
 
         let gone = Set(cells)
+        // is a key still waiting on the board once these cells are gone?
+        var haveKey = (0..<n).contains { c in (0..<n).contains { r in grid[c][r].key && !gone.contains(Cell(c: c, r: r)) } }
         for c in 0..<n {
             let keep = (0..<n).filter { !gone.contains(Cell(c: c, r: $0)) }.map { grid[c][$0] }
             let missing = n - keep.count
             let fresh = (0..<missing).map { _ in makeTile() }
+            // Sometimes a new treasure is a key. Never when one is already waiting, and never straight into
+            // the bottom row (that would open the chest before he even sees the key).
+            for (i, tile) in fresh.enumerated() where !haveKey && keyChance > 0 && !(missing == n && i == n - 1) {
+                if Double.random(in: 0..<1) < keyChance { tile.key = true; haveKey = true }
+            }
             grid[c] = fresh + keep
             for (i, tile) in fresh.enumerated() {
                 result.spawned.append(Spawn(tile: tile, cell: Cell(c: c, r: i), offset: i - missing))
@@ -167,6 +181,16 @@ final class Board {
         }
         result.rerolled = ensureMove()
         return result
+    }
+
+    // MARK: - Keys
+
+    /// Any key that has dropped to the bottom row opens its chest: the key is used up and the column refills.
+    /// Returns nil when no key is down there yet. (The scene calls this once everything has landed.)
+    func collectKeys() -> ClearResult? {
+        let cells = (0..<n).map { Cell(c: $0, r: n - 1) }.filter { self[$0].key }
+        guard !cells.isEmpty else { return nil }
+        return remove(cells)
     }
 
     // MARK: - Boss rubble
@@ -177,7 +201,7 @@ final class Board {
     func addRubble(count: Int, avoiding: [Cell] = []) -> [Cell] {
         var free: [Cell] = []
         for c in 0..<n {
-            for r in 0..<n where !grid[c][r].rock && !grid[c][r].bomb && !avoiding.contains(Cell(c: c, r: r)) { free.append(Cell(c: c, r: r)) }
+            for r in 0..<n where grid[c][r].plain && !avoiding.contains(Cell(c: c, r: r)) { free.append(Cell(c: c, r: r)) }
         }
         free.shuffle()
         let picked = Array(free.prefix(max(0, min(count, maxRocks - rockCount))))
