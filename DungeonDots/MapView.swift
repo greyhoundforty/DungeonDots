@@ -21,8 +21,27 @@ struct MapView: View {
         ZStack {
             Color.black.opacity(0.12).ignoresSafeArea()   // light dim: the hazy scene behind is already blurred and grey
             VStack(spacing: 6) {
-                OutlinedText(text: state.cardTitle, size: 34, color: Color(hex: 0xffe2a8))
-                    .padding(.top, 8)
+                ZStack {
+                    OutlinedText(text: state.cardTitle, size: 34, color: Color(hex: 0xffe2a8))
+                        .padding(.horizontal, 64)
+                    HStack {
+                        // opens the sticker book (the sound button sits at the other end of this row)
+                        Button { Synth.shared.wake(); state.showBook = true } label: {
+                            Image(systemName: "book.closed.fill")
+                                .font(.system(size: 20, weight: .bold))
+                                .foregroundStyle(Color(hex: 0xf6e7c1))
+                                .frame(width: 48, height: 48)
+                                .background(RoundedRectangle(cornerRadius: 14).fill(Color(hex: 0x3b3048)))
+                                .overlay(RoundedRectangle(cornerRadius: 14).stroke(ink, lineWidth: 3))
+                        }
+                        .accessibilityLabel("Sticker book")
+                        Spacer()
+                    }
+                }
+                .padding(.top, 8)
+                if let id = state.newSticker {
+                    NewStickerPop(id: id) { state.showBook = true }
+                }
                 ScrollViewReader { proxy in
                     ScrollView(showsIndicators: false) {
                         // Top of the screen = furthest room, so you climb UP the dungeon
@@ -51,6 +70,7 @@ struct MapView: View {
         let current = room == state.level
         return Door(room: room, boss: boss, beaten: beaten, current: current) {
             Synth.shared.wake()
+            state.newSticker = nil
             onPlay()
         }
         .offset(x: MapView.wiggle(room))
@@ -132,5 +152,33 @@ private struct Door: View {
         } else {
             Image(systemName: "lock.fill").font(.system(size: 20)).foregroundStyle(Color(hex: 0xf6e7c1)).opacity(0.4)
         }
+    }
+}
+
+/// "You found a sticker!" bounces in under the title; tap it to open the book
+private struct NewStickerPop: View {
+    let id: Int
+    let onTap: () -> Void
+    @State private var shown = false
+
+    var body: some View {
+        Button(action: onTap) {
+            StickerTile(id: id, found: true, glow: true)
+                .frame(width: 92, height: 92)
+                .overlay(alignment: .topTrailing) {
+                    Image(systemName: "sparkles")
+                        .font(.system(size: 26, weight: .black))
+                        .foregroundStyle(Color(hex: 0xffc832))
+                        .offset(x: 10, y: -10)
+                }
+        }
+        .buttonStyle(.plain)
+        .scaleEffect(shown ? 1 : 0.1)
+        .rotationEffect(.degrees(shown ? -4 : 20))
+        .onAppear {
+            // wait for the map to fade in (see ContentView), then pop
+            withAnimation(.spring(response: 0.5, dampingFraction: 0.45).delay(0.9)) { shown = true }
+        }
+        .accessibilityLabel("New sticker, open the sticker book")
     }
 }

@@ -53,9 +53,10 @@ record any gap under "Version gaps" below.
 
 ```
 DungeonDotsApp.swift  SwiftUI: SpriteView full-screen + HUD (title, mute) + parchment cards + settings
+Stickers.swift        Pure sticker-collection rules (StickerBook); StickerBookView.swift draws the book
 MapView.swift         SwiftUI dungeon map shown after a room is cleared (replaces the old Next room card)
 GameState.swift       @Observable state shared by SwiftUI and the scene; saved in UserDefaults
-                      (dd-level, dd-muted)
+                      (dd-level, dd-muted, dd-haptics, dd-stickers)
 Board.swift           Pure rules, no SpriteKit: Tile grid, findPair, ensureMove, clear + gravity, rubble
 GameScene.swift       SKScene: layout (portrait / iPad landscape), touches → chain, clearing,
                       gravity, flyers → bonk(), hearts, boss stomp, effects
