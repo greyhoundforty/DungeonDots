@@ -84,6 +84,7 @@ struct HUDView: View {
                 OutlinedText(text: state.title, size: 28,
                              color: state.bossRoom ? Color(hex: 0xff9f8a) : Color(hex: 0xffe2a8))
                     .padding(.horizontal, 64)        // keep clear of the sound button
+                    .opacity(state.screen == .won ? 0 : 1)   // the map shows its own title; two would overlap
                 HStack {
                     Spacer()
                     // Tap = mute. Hold for 2 seconds = parent settings. It's a plain view with two
