@@ -26,9 +26,14 @@ struct ContentView: View {
                         .ignoresSafeArea()
                 }
                 HUDView(state: state)
-                if state.screen != .playing {
+                if state.screen == .start {
                     CardView(state: state) { scene?.startLevel() }
                         .transition(.scale(scale: 0.85).combined(with: .opacity))
+                }
+                if state.screen == .won {
+                    // After a room is cleared the dungeon map replaces the old "Next room" card
+                    MapView(state: state, bossEvery: scene?.bossEvery ?? 4) { scene?.startLevel() }
+                        .transition(.opacity)
                 }
                 if state.showSettings {
                     // Jumping to a room (or resetting to room 1) starts that room straight away
