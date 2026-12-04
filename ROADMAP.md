@@ -33,6 +33,10 @@ Keep `AGENTS.md` design rules in mind: no fail state, no reading required, never
 - [ ] **Power-up tiles** (still no fail state):
   - [x] **Bomb** (`dd-yz6`) — a chain of 6+ leaves a bomb; tapping it clears the 3×3 around it.
   - **Key** (`dd-toi`) — sometimes spawns; drop it to the bottom row (clear the dots under it) to open a bonus chest.
+- [x] **Boss mini-games** (`dd-ox3`): every second boss (rooms 8, 16, 24...) is a Flow Free-style "power the light" puzzle:
+  connect matching lights, each pair fires a beam at the boss. Rules in `FlowPuzzle.swift`, drawing in `LightLayer.swift`.
+  Design: `docs/superpowers/specs/2026-12-04-light-boss-design.md`. Still to do: playtest on the iPad mini (`dd-qgn`),
+  a web port (version gap), and a start-card hint picture for light bosses.
 - [ ] **More boss attacks**, one per boss, all gentle:
   - Slime boss (`dd-25z`): covers 2 dots in goo (needs one extra clear next to them).
   - Bat boss (`dd-jjl`): swaps two dots.

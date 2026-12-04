@@ -58,6 +58,7 @@ final class GameScene: SKScene {
     private let flashNode = SKShapeNode()
     private let lineInk = SKShapeNode(), lineColor = SKShapeNode()
     private let dotLayer = SKNode()
+    private let lightLayer = LightLayer()   // the boss light puzzle (hidden in normal rooms)
     private let fxLayer = SKNode()
 
     // Layout (worked out in layout() for the current screen)
@@ -87,6 +88,9 @@ final class GameScene: SKScene {
     private var idle: TimeInterval = 0
     private var lastTime: TimeInterval = 0
     private var hint: [Cell]?
+    private var lightMode = false              // this room is a light-puzzle boss
+    private var bolts: [Int] = []              // how much damage each pair's beam does (adds up to maxHp)
+    private var boltsFired = 0
 
     // Health bar pieces
     // Health hearts: each heart is an empty heart with a full heart on top, cropped by a
@@ -111,7 +115,7 @@ final class GameScene: SKScene {
 
         addChild(world)
         let layers: [SKNode] = [bgNode, torchLayer, monsterLayer, hudLayer, boardNode, flashNode,
-                                lineInk, lineColor, dotLayer, fxLayer]
+                                lineInk, lineColor, dotLayer, lightLayer, fxLayer]
         for (i, layer) in layers.enumerated() {
             layer.zPosition = CGFloat(i)
             world.addChild(layer)
@@ -127,6 +131,7 @@ final class GameScene: SKScene {
         lineInk.strokeColor = Palette.ink
 
         hudLayer.addChild(heartRow)
+        lightLayer.onConnected = { [weak self] pair, at in self?.fireBeam(pair: pair, from: at) }
 
         for _ in 0..<2 {
             let t = makeTorch()
@@ -213,6 +218,7 @@ final class GameScene: SKScene {
         positionBubble()
 
         for d in dots.values { d.sprite.size = CGSize(width: dotSize, height: dotSize) }
+        lightLayer.layout(bx: bx, by: by, cs: cs)
         lineInk.lineWidth = cs * 0.26
         lineColor.lineWidth = cs * 0.15
         updateLine()
@@ -238,6 +244,19 @@ final class GameScene: SKScene {
         buildHearts()
         won = false; moves = 0; idle = 0
         path = []; loop = false; dragging = false; hint = nil
+        lightMode = FlowPuzzle.isLightBoss(room: room, bossEvery: bossEvery)
+        dotLayer.isHidden = lightMode
+        lightLayer.isHidden = !lightMode
+        boltsFired = 0
+        if lightMode {
+            // Every second boss is beaten with the light puzzle instead: one beam per connected pair
+            let pairs = FlowPuzzle.pairCount(forRoom: room)
+            var rng = SystemRandomNumberGenerator()
+            lightLayer.configure(FlowPuzzle.generate(n: FlowPuzzle.gridSize, pairs: pairs, using: &rng))
+            bolts = FlowPuzzle.split(maxHp, into: pairs)
+        } else {
+            lightLayer.configure(FlowPuzzle(n: FlowPuzzle.gridSize, pairs: [], solution: []))
+        }
 
         fxLayer.removeAllChildren()
         dotLayer.removeAllChildren()
@@ -263,7 +282,7 @@ final class GameScene: SKScene {
             m.setHealth(CGFloat(hp) / CGFloat(maxHp))
         }
         #endif
-        if spec.boss {
+        if spec.boss && !lightMode {            // the x3 weakness bubble belongs to the classic boss
             let b = makeBubble()
             hudLayer.addChild(b)
             bubble = b
@@ -332,7 +351,8 @@ final class GameScene: SKScene {
         updateHearts()
 
         // Hint: after a few quiet seconds, two matching dots start hopping
-        if hint == nil, idle > hintDelay, !dragging, !won, state.screen == .playing, settled, let pair = board.findPair() {
+        if lightMode, state.screen == .playing, !won { lightLayer.tick(dt) }
+        if !lightMode, hint == nil, idle > hintDelay, !dragging, !won, state.screen == .playing, settled, let pair = board.findPair() {
             hint = pair
             let hop = SKAction.sequence([.scale(to: 1.15, duration: 0.15), .scale(to: 1, duration: 0.15)])
             for cell in pair { dot(cell).sprite.run(.repeatForever(hop), withKey: "hint") }
@@ -427,6 +447,10 @@ final class GameScene: SKScene {
         idle = 0
         clearHint()
         Synth.shared.wake()
+        if lightMode {
+            if state.screen == .playing, !won { lightLayer.touchDown(pointer) }
+            return
+        }
         guard state.screen == .playing, !won, settled,
               let cell = cellAt(pointer, strict: false), !dot(cell).rock else { return }
         if dot(cell).bomb {                      // tapping a bomb sets it off straight away
@@ -444,6 +468,11 @@ final class GameScene: SKScene {
 
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
         guard let t = touches.first else { return }
+        if lightMode {
+            if state.screen == .playing, !won { lightLayer.touchMoved(t.location(in: world)) }
+            pointer = t.location(in: world)
+            return
+        }
         pointer = t.location(in: world)
         guard dragging, let last = path.last else { return }
         defer { updateLine() }
@@ -473,9 +502,13 @@ final class GameScene: SKScene {
         }
     }
 
-    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) { release() }
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+        if lightMode { lightLayer.touchUp(); return }
+        release()
+    }
 
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
+        if lightMode { lightLayer.touchUp(); return }
         for cell in path { dot(cell).node.setScale(1) }
         path = []; loop = false; dragging = false
         updateLine()
@@ -607,8 +640,45 @@ final class GameScene: SKScene {
         ]))
     }
 
-    /// dmg = how many bonks this hit is worth (3 for the boss's weakness)
-    private func bonk(_ dmg: Int) {
+    /// A finished light path fires a beam from where it ended up to the boss; it bonks when it lands.
+    /// Each pair does an equal share of the boss's hearts (the last one takes the remainder), and a
+    /// pair only ever fires once, so re-drawing a path never hurts or heals anyone.
+    private func fireBeam(pair: Int, from start: CGPoint) {
+        guard !won, boltsFired < bolts.count else { return }
+        let dmg = bolts[boltsFired]
+        boltsFired += 1
+        let colour = Palette.items[lightLayer.puzzle.pairs[pair].color]
+        Synth.shared.beam()
+        burst(at: start, color: colour.light, count: 10, power: 1.2)
+
+        let orb = SKSpriteNode(texture: Art.glow)               // a bright ball of light...
+        orb.color = colour.base
+        orb.colorBlendFactor = 1
+        orb.blendMode = .add
+        orb.size = CGSize(width: cs * 3, height: cs * 3)
+        orb.position = start
+        orb.zPosition = 6
+        let core = SKSpriteNode(texture: Art.itemTextures[lightLayer.puzzle.pairs[pair].color])
+        core.size = CGSize(width: cs * 0.8, height: cs * 0.8)
+        orb.addChild(core)
+        fxLayer.addChild(orb)
+        let end = CGPoint(x: mx, y: my)
+        let control = CGPoint(x: (start.x + end.x) / 2 + (start.x < end.x ? -60 : 60), y: max(start.y, end.y) + 50)
+        let arc = CGMutablePath()
+        arc.move(to: start)
+        arc.addQuadCurve(to: end, control: control)
+        let follow = SKAction.follow(arc, asOffset: false, orientToPath: false, duration: 0.55)
+        follow.timingMode = .easeIn
+        orb.run(.sequence([
+            .wait(forDuration: 0.25),
+            .group([follow, .scale(to: 0.6, duration: 0.55)]),
+            .run { [weak self] in self?.bonk(dmg, beam: colour.base) },
+            .removeFromParent(),
+        ]))
+    }
+
+    /// dmg = how many bonks this hit is worth (3 for the boss's weakness; `beam` marks a light beam)
+    private func bonk(_ dmg: Int, beam: UIColor? = nil) {
         guard !won, let m = monster else { return }
         hp = max(0, hp - dmg)
         m.hit()
@@ -616,7 +686,13 @@ final class GameScene: SKScene {
         popEmptiedHearts()
         Synth.shared.hit()
         let top = CGPoint(x: mx, y: my + ms * 0.2)
-        if dmg > 1 {
+        if let beam {
+            Synth.shared.zing()
+            Haptics.thump()
+            shake(0.2)
+            burst(at: top, color: beam, count: 14, power: 1.4)
+            burst(at: top, color: .white, count: 6, power: 1)
+        } else if dmg > 1 {
             Synth.shared.zing()
             Haptics.thump()
             shake(0.15)
