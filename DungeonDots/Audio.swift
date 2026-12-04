@@ -108,6 +108,12 @@ final class Synth {
         tone(70, 0.45, .square, vol: 0.08, delay: 0.02, slideTo: 30)
         tone(1200, 0.1, .square, vol: 0.05, slideTo: 300)
     }
+    /// A key turning in a lock: two rising clinks, then a sparkle
+    func unlock() {
+        tone(660, 0.1, .square, vol: 0.06)
+        tone(990, 0.12, .square, vol: 0.06, delay: 0.1)
+        for (n, k) in [4, 6, 8].enumerated() { tone(scale[min(k, scale.count - 1)], 0.2, vol: 0.1, delay: 0.25 + Double(n) * 0.07) }
+    }
     /// A bomb appearing on the board
     func fuse() { tone(500, 0.25, .triangle, vol: 0.07, slideTo: 1100); tone(1100, 0.12, .square, vol: 0.04, delay: 0.2) }
     /// A pair of lights joining up: a bright rising two-note ping

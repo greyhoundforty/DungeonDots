@@ -195,3 +195,67 @@ final class BombTests: XCTestCase {
         XCTAssertFalse(b.grid.joined().contains { $0.bomb && $0.rock })
     }
 }
+
+// MARK: - Key power-up
+
+final class KeyTests: XCTestCase {
+    let n = 6
+
+    func makeBoard(keyChance: Double = 0) -> Board {
+        let b = Board(n: n, colors: 3, maxRocks: 8, keyChance: keyChance)
+        for c in 0..<n { for r in 0..<n { b.grid[c][r].type = (c + r) % 3; b.grid[c][r].rock = false; b.grid[c][r].bomb = false; b.grid[c][r].key = false } }
+        return b
+    }
+
+    func testKeysNeverAppearWhenChanceIsZero() {
+        let b = makeBoard()
+        for _ in 0..<50 { if let pair = b.findPair() { _ = b.clear(pair) } }
+        XCTAssertEqual(b.keyCount, 0)
+    }
+
+    func testAtMostOneKeyAtATimeAndNeverStraightToTheBottom() {
+        let b = makeBoard(keyChance: 1)
+        for _ in 0..<60 {
+            guard let pair = b.findPair() else { break }
+            let result = b.clear(pair)
+            XCTAssertLessThanOrEqual(b.keyCount, 1)
+            for s in result.spawned where s.tile.key { XCTAssertLessThan(s.cell.r, n - 1) }
+            _ = b.collectKeys()
+        }
+    }
+
+    func testKeysAreNeverMatchedChainedOrTurnedToRubble() {
+        let b = makeBoard()
+        // (5,5) is colour 1; make its neighbour (5,4) a key of the same colour
+        b[Cell(c: 5, r: 4)].type = 1; b[Cell(c: 5, r: 4)].key = true
+        XCTAssertNil(b.findPair())
+        XCTAssertFalse(b.cells(ofType: 1).contains(Cell(c: 5, r: 4)))
+        for _ in 0..<10 { b.addRubble(count: 2) }
+        XCTAssertTrue(b[Cell(c: 5, r: 4)].key && !b[Cell(c: 5, r: 4)].rock)
+    }
+
+    func testCollectKeysOnlyFiresOnTheBottomRow() {
+        let b = makeBoard()
+        XCTAssertNil(b.collectKeys())
+        b[Cell(c: 2, r: 3)].key = true
+        XCTAssertNil(b.collectKeys(), "a key still in mid-air does nothing")
+
+        let tile = b[Cell(c: 4, r: 5)]
+        tile.key = true
+        let result = b.collectKeys()
+        XCTAssertEqual(result?.removed.count, 1)
+        XCTAssertTrue(result?.removed.first?.tile === tile)
+        XCTAssertEqual(result?.spawned.count, 1, "the column refills")
+        XCTAssertEqual(b.keyCount, 1, "only the mid-air key is left")
+    }
+
+    func testBombBlastLeavesKeysAlone() {
+        let b = makeBoard()
+        let key = b[Cell(c: 3, r: 3)]
+        key.key = true
+        b[Cell(c: 2, r: 2)].bomb = true
+        let result = b.detonate(at: Cell(c: 2, r: 2))
+        XCTAssertEqual(result.removed.count, 8, "3x3 minus the key")
+        XCTAssertTrue(b.grid.joined().contains { $0 === key }, "the key survives and falls with its column")
+    }
+}

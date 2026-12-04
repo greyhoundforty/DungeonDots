@@ -193,6 +193,7 @@ enum Art {
         centered(CGSize(width: itemSide, height: itemSide)) { drawItem($0, t, itemR) }
     }
     static let bombTexture: SKTexture = centered(CGSize(width: itemSide, height: itemSide)) { drawBomb($0, itemR) }
+    static let keyTexture: SKTexture = centered(CGSize(width: itemSide, height: itemSide)) { drawKey($0, itemR) }
     static let rockTexture: SKTexture = centered(CGSize(width: itemSide, height: itemSide)) { drawRock($0, itemR) }
 
     static func drawItem(_ g: CGContext, _ t: Int, _ r: CGFloat) {
@@ -284,6 +285,22 @@ enum Art {
         }
         g.addPath(crack); g.setStrokeColor(Palette.ink.cgColor)
         g.setLineWidth(r * 0.08); g.setLineCap(.round); g.strokePath()
+    }
+
+    /// The power-up: a big golden key (y is down in drawing space), tilted a little so it reads as "a key"
+    static func drawKey(_ g: CGContext, _ r: CGFloat) {
+        g.saveGState()
+        g.rotate(by: -0.5)
+        g.translateBy(x: 0, y: r * 0.05)
+        // shaft + two teeth as one chunky outline
+        let shaft = poly(r, [(-0.15, -0.3), (0.15, -0.3), (0.15, 0.3), (0.5, 0.3), (0.5, 0.55), (0.15, 0.55),
+                             (0.15, 0.7), (0.42, 0.7), (0.42, 0.95), (-0.15, 0.95)])
+        cel(g, shaft, Palette.gold, r: r, highlight: CGPoint(x: -0.05, y: 0.1))
+        // big round bow with a hole in the middle
+        cel(g, ellipse(0, -0.62 * r, r * 0.55, r * 0.55), Palette.gold, r: r)
+        g.setFillColor(Palette.ink.cgColor)
+        g.fillEllipse(in: CGRect(x: -r * 0.22, y: -r * 0.84, width: r * 0.44, height: r * 0.44))
+        g.restoreGState()
     }
 
     /// The power-up: a friendly round bomb with a fizzing fuse (y is down in drawing space)
