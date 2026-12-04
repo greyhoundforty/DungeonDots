@@ -1,0 +1,200 @@
+# AGENTS.md — Dungeon Dots
+
+Read this before changing anything. It tells a coding agent (or a person) what this project is,
+how it's put together, and the rules that keep it right for its player.
+
+## What this is
+
+A Two Dots–style puzzle game for a **5-year-old**. You drag across neighbouring matching treasures
+to clear them, and every cleared treasure flies up and bonks a cute monster. Beat the monster to
+clear the room. Every 4th room is a boss. The setting is a torch-lit dungeon, and the art is
+cel-shaded (flat tones, a hard shadow, a thick ink outline). The monsters use an anime style.
+
+There are two versions that should stay feature-matched:
+
+| Version | Where | Tech |
+|---|---|---|
+| **Native iOS/iPadOS app** (main) | `DungeonDots/` | Swift, SpriteKit (game) + SwiftUI (shell), iOS 17+ |
+| Web prototype | `web/index.html` | One self-contained HTML file, canvas 2D, no dependencies |
+
+New features land in the native app first. Port them to the web version when it's cheap, and
+record any gap under "Version gaps" below.
+
+## Design rules for a 5-year-old (don't break these)
+
+1. **No fail state.** No move limits, timers or game-over screens. The worst thing that can happen is a slower win.
+2. **No reading needed to play.** Show information with pictures: hearts for health, plasters for
+   damage, a speech bubble with an item and "x3" for a boss's weakness. Text on cards is for the
+   parent reading aloud.
+3. **Never stuck.** `ensureMove()` must run after every board change, so a match always exists. A hint hops two matching dots after 5 idle seconds.
+4. **Big, forgiving touch.** Cells are large, starting a chain accepts a touch anywhere in the cell,
+   and extending it requires the finger near the dot's middle (`cellAt(strict:)`), so diagonal swipes don't misfire.
+5. **Juice on everything.** Every action gets a sound plus a visual (and a haptic on iPhone). Keep the reactions happy, never scary.
+6. **Gentle bosses.** Boss attacks get in the way but never punish: rubble is capped at `maxRocks` and always crackable.
+
+## Code conventions
+
+- **Comment generously.** The owner is learning: explain *why* and how the logic works, not just
+  what a line does. New functions get a doc comment, and tricky maths gets a sentence.
+- **All art is drawn in code** (Core Graphics → `SKTexture`, or canvas in the web version). The only image file is the app icon. Don't add PNG sprites for game art.
+- **Drawing coordinates are y-down, in "units".** Art functions draw around (0, 0) at a design size
+  (`MonsterArt.S = 100`, `Art.itemR = 60`) and the scene scales sprites. SpriteKit itself is
+  y-up, so convert design (x, y) to node (x, −y).
+- **Cel shading goes through `Art.cel(...)`**: dark fill → clip → base fill nudged up-left →
+  optional rim light → hard highlight → ink stroke. Reuse it, and keep to three flat tones per surface (`Tone`).
+- **Palette lives in `Palette`** (`Art.swift`). Ink is `#1a0f1f`. Don't hard-code new colours in scene code.
+- **Sound is synthesized** (`Synth` in `Audio.swift`): there are no audio files. Add sounds as named methods.
+- **Tunable rules** sit as constants at the top of `GameScene` (`N`, `bossEvery`, `stompEvery`,
+  `maxRocks`, `hintDelay`). Monster health is in `startLevel()`.
+- **The project file is generated.** Edit `project.yml`, never `DungeonDots.xcodeproj` (it's git-ignored).
+- **CLI first.** Workflows run as mise tasks in `mise.toml`. Add a task rather than documenting a manual Xcode click-path.
+
+## Architecture (native)
+
+```
+DungeonDotsApp.swift  SwiftUI: SpriteView full-screen + HUD (title, mute) + parchment cards
+GameState.swift       @Observable state shared by SwiftUI and the scene; saved in UserDefaults
+                      (dd-level, dd-muted)
+GameScene.swift       SKScene: layout (portrait / iPad landscape), touches → chain, clearing,
+                      gravity, flyers → bonk(), hearts, boss stomp, effects
+Monster.swift         MonsterSpec (data) · MonsterArt (drawing) · MonsterNode (animated puppet:
+                      blink, gaze, wings, hit face, damage stages via setHealth)
+Art.swift             Palette, Tone, PathBuilder, cel(), treasures, rubble, bricks, slab, torch,
+                      chest, crown, hearts, labels
+Audio.swift           Synth (AVAudioEngine, cached generated buffers) + Haptics
+```
+
+**The game loop:** `touchesBegan/Moved/Ended` build `path: [Cell]`, and `release()` calls
+`clear()`. `clear()` cracks neighbouring rubble, sends `fly()` flyers to the monster, removes the
+dots, refills the columns from above, and runs `ensureMove()`. When a flyer lands it calls
+`bonk(dmg)`, which updates hp, `MonsterNode.setHealth`, the hearts and `win()`. `update(_:)`
+animates falling dots (`Dot.y` → row), the health hearts, the hint and the monster's gaze.
+
+**Board model:** `grid[col][row]` holds a `Dot?` (it's `nil` only during `clear()`). Row 0 is the
+top. `center(c, r)` maps to screen space. A `Dot` with `rock == true` is rubble.
+
+**Damage feedback** (`MonsterNode.setHealth`): the monster shrinks to 78% as it weakens.
+At ≤75% health it gets a plaster, at ≤50% a 2nd plaster and a worried face, and at ≤25% dizzy
+stars and tears. Hearts: 5 for normal monsters, 7 for bosses, draining via a crop mask.
+
+## Commands
+
+```sh
+mise install                 # xcodegen
+mise run gen                 # write Config/Local.xcconfig from $DEVELOPMENT_TEAM + generate project
+mise run build               # compile for the simulator (use this to verify changes)
+mise run sim                 # build, install, launch in the iPad simulator ($SIM_NAME)
+DEVICE="Ryan's iPad" mise run device
+mise run open                # open in Xcode
+mise run clean
+```
+
+To check the web version, open `web/index.html` in a browser (it needs no server). A quick
+JavaScript syntax check: extract the `<script>` block and run `node --check`.
+
+## Verifying a change
+
+1. Run `mise run build`. It must compile cleanly with no new warnings.
+2. Play through room 1 (3 colours) and a boss room. To jump to a room, set `dd-level` in
+   UserDefaults, or set `state.level` temporarily in `GameState.init`.
+3. Check both orientations on iPad (portrait and landscape layouts differ) and an iPhone portrait screen.
+4. If you touched art, take a screenshot. If you changed rules, confirm design rules 1–6 still hold.
+
+## Known state and gotchas
+
+- **The native app has not been built on a Mac yet.** It was written on Linux, syntax-checked, and
+  type-checked against stubbed Apple APIs. Expect a few small API fixes on the first real
+  `xcodebuild`, and fix them before stacking features.
+- `SKCropNode` is used for the eye irises and the heart fill. Masks use alpha.
+- The particle stars are white with an ink outline and are tinted by `particleColorBlendFactor = 1`.
+- Audio uses the `.ambient` category, so it obeys the silent switch (a deliberate choice).
+- `UIRequiresFullScreen` is on, so the iPad has no split view.
+
+## Version gaps (native vs web)
+
+| Feature | Native | Web |
+|---|---|---|
+| Anime-style monsters (big eyes, blush, ahoge, sweat drop) | ✅ | ❌ older cartoon style |
+| Hearts + damage stages | ✅ | ✅ |
+| Boss rooms (crown, weakness ×3, stomp rubble) | ✅ | ✅ |
+| iPad landscape layout | ✅ | ❌ portrait only |
+| Haptics | ✅ (iPhone) | ❌ |
+
+<!-- BEGIN BEADS INTEGRATION v:1 profile:minimal hash:1105d646 -->
+## Beads Issue Tracker
+
+This project uses **bd (beads)** for issue tracking. Run `bd prime` to see full workflow context and commands.
+
+### Quick Reference
+
+```bash
+bd ready              # Find available work
+bd show <id>          # View issue details
+bd update <id> --claim  # Claim work
+bd close <id>         # Complete work
+```
+
+### Rules
+
+- Use `bd` for ALL task tracking — do NOT use TodoWrite, TaskCreate, or markdown TODO lists
+- Run `bd prime` for detailed command reference and session close protocol
+- Use `bd remember` for persistent knowledge — do NOT use MEMORY.md files
+
+**Architecture in one line:** issues live in a local Dolt DB; sync uses `refs/dolt/data` on your git remote; `.beads/issues.jsonl` is a passive export. See https://github.com/gastownhall/beads/blob/main/docs/core-concepts/sync-concepts.md for details and anti-patterns.
+
+## Agent Context Profiles
+
+The managed Beads block is task-tracking guidance, not permission to override repository, user, or orchestrator instructions.
+
+- **Conservative (default)**: Use `bd` for task tracking. Do not run git commits, git pushes, or Dolt remote sync unless explicitly asked. At handoff, report changed files, validation, and suggested next commands.
+- **Minimal**: Keep tool instruction files as pointers to `bd prime`; use the same conservative git policy unless active instructions say otherwise.
+- **Team-maintainer**: Only when the repository explicitly opts in, agents may close beads, run quality gates, commit, and push as part of session close. A current "do not commit" or "do not push" instruction still wins.
+
+## Session Completion
+
+This protocol applies when ending a Beads implementation workflow. It is subordinate to explicit user, repository, and orchestrator instructions.
+
+1. **File issues for remaining work** - Create beads for anything that needs follow-up
+2. **Run quality gates** (if code changed) - Tests, linters, builds
+3. **Update issue status** - Close finished work, update in-progress items
+4. **Handle git/sync by active profile**:
+   ```bash
+   # Conservative/minimal/default: report status and proposed commands; wait for approval.
+   git status
+
+   # Team-maintainer opt-in only, unless current instructions forbid it:
+   git pull --rebase
+   git push
+   git status
+   ```
+5. **Hand off** - Summarize changes, validation, issue status, and any blocked sync/commit/push step
+
+**Critical rules:**
+- Explicit user or orchestrator instructions override this Beads block.
+- Do not commit or push without clear authority from the active profile or the current user request.
+- If a required sync or push is blocked, stop and report the exact command and error.
+<!-- END BEADS INTEGRATION -->
+
+<!-- BEGIN BEADS CODEX SETUP: generated by bd setup codex -->
+## Beads Issue Tracker
+
+Use Beads (`bd`) for durable task tracking in repositories that include it. Use the `beads` skill at `.agents/skills/beads/SKILL.md` (project install) or `~/.agents/skills/beads/SKILL.md` (global install) for Beads workflow guidance, then use the `bd` CLI for issue operations.
+
+### Quick Reference
+
+```bash
+bd ready                # Find available work
+bd show <id>            # View issue details
+bd update <id> --claim  # Claim work
+bd close <id>           # Complete work
+bd prime                # Refresh Beads context
+```
+
+### Rules
+
+- Use `bd` for all task tracking; do not create markdown TODO lists.
+- Run `bd prime` when Beads context is missing or stale. Codex 0.129.0+ can load Beads context automatically through native hooks; use `/hooks` to inspect or toggle them.
+- Keep persistent project memory in Beads via `bd remember`; do not create ad hoc memory files.
+
+**Architecture in one line:** issues live in a local Dolt DB; sync uses `refs/dolt/data` on your git remote; `.beads/issues.jsonl` is a passive export. See https://github.com/gastownhall/beads/blob/main/docs/core-concepts/sync-concepts.md for details and anti-patterns.
+<!-- END BEADS CODEX SETUP -->

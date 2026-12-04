@@ -1,0 +1,14 @@
+DungeonDots.xcodeproj/
+build/
+DerivedData/
+Config/Local.xcconfig
+mise.local.toml
+.DS_Store
+xcuserdata/
+
+# Beads / Dolt files (added by bd init)
+.dolt/
+*.db
+.beads-credential-key
+.beads/proxieddb/
+*.gate.lock*
