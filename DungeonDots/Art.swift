@@ -66,6 +66,53 @@ enum Palette {
     static let sweat = Tone(0x8fd3ff, 0x4f9fd6, 0xffffff)
 }
 
+/// Everything that changes from world to world: wall, board slab, torch flame. The colours are
+/// flat tones like the rest of the art; only the torch glow is a soft gradient (it's light).
+struct WorldTheme {
+    enum Pattern { case bricks, mossy, iceBlocks, basalt }
+    let pattern: Pattern
+    let mortar: UIColor        // gaps between the blocks (also the scene's background colour)
+    let blocks: [UIColor]      // block colours, picked at random per block
+    let brickAspect: CGFloat   // block width / height
+    let slab: UIColor          // board slab base
+    let socket: UIColor        // darker holes under the dots
+    let flameOuter: UIColor
+    let flameInner: UIColor
+    let glow: UIColor          // torch light (alpha is applied in the gradient)
+    let accent: UIColor        // moss patches / ice shine / lava cracks
+}
+
+extension World {
+    var theme: WorldTheme {
+        switch self {
+        case .dungeon:
+            return WorldTheme(pattern: .bricks, mortar: UIColor(hex: 0x17111f),
+                              blocks: [0x3a3048, 0x342b41, 0x41364f, 0x2f2740].map { UIColor(hex: $0) },
+                              brickAspect: 1.9, slab: UIColor(hex: 0x2a2236), socket: .black,
+                              flameOuter: UIColor(hex: 0xff7a1a), flameInner: UIColor(hex: 0xffe14d),
+                              glow: UIColor(red: 1, green: 0.6, blue: 0.2, alpha: 1), accent: .white)
+        case .mossCave:
+            return WorldTheme(pattern: .mossy, mortar: UIColor(hex: 0x0f1a14),
+                              blocks: [0x2f4a3a, 0x294136, 0x365642, 0x2a3f33].map { UIColor(hex: $0) },
+                              brickAspect: 1.6, slab: UIColor(hex: 0x24382d), socket: .black,
+                              flameOuter: UIColor(hex: 0x19c9a0), flameInner: UIColor(hex: 0xd9ff8f),
+                              glow: UIColor(red: 0.3, green: 1, blue: 0.7, alpha: 1), accent: UIColor(hex: 0x7bd957))
+        case .iceCrypt:
+            return WorldTheme(pattern: .iceBlocks, mortar: UIColor(hex: 0x0f1c2e),
+                              blocks: [0x3f6a93, 0x3a6089, 0x4a7aa3, 0x35577d].map { UIColor(hex: $0) },
+                              brickAspect: 1.25, slab: UIColor(hex: 0x2a4666), socket: .black,
+                              flameOuter: UIColor(hex: 0x3aa8ff), flameInner: UIColor(hex: 0xe6fbff),
+                              glow: UIColor(red: 0.4, green: 0.75, blue: 1, alpha: 1), accent: UIColor(hex: 0xe6f6ff))
+        case .lavaForge:
+            return WorldTheme(pattern: .basalt, mortar: UIColor(hex: 0xc2380f),
+                              blocks: [0x2e1f24, 0x38262b, 0x2a1b20, 0x42292d].map { UIColor(hex: $0) },
+                              brickAspect: 1.7, slab: UIColor(hex: 0x3a2227), socket: .black,
+                              flameOuter: UIColor(hex: 0xff3b1a), flameInner: UIColor(hex: 0xffc23a),
+                              glow: UIColor(red: 1, green: 0.35, blue: 0.15, alpha: 1), accent: UIColor(hex: 0xffb02e))
+        }
+    }
+}
+
 // MARK: - Path building
 
 /// Lets us write shapes in "units" (fractions of a size) so they read like the design sketch:
@@ -353,25 +400,33 @@ enum Art {
 
     // MARK: Scenery
 
-    /// Stone brick wall the size of the screen (drawn once per screen size)
-    static func bricks(_ size: CGSize) -> SKTexture {
-        texture(size) { g in
-            g.setFillColor(UIColor(hex: 0x17111f).cgColor)      // mortar
+    /// Wall the size of the screen in the style of a world (drawn once per screen size and world).
+    /// Every world uses the same block grid; the theme changes block shape, colours and decoration.
+    static func bricks(_ size: CGSize, world: World = .dungeon) -> SKTexture {
+        let th = world.theme
+        return texture(size) { g in
+            g.setFillColor(th.mortar.cgColor)
             g.fill(CGRect(origin: .zero, size: size))
-            let bh = max(30, min(size.width, size.height) / 12), bw = bh * 1.9
-            let tones: [UInt32] = [0x3a3048, 0x342b41, 0x41364f, 0x2f2740]
+            let bh = max(30, min(size.width, size.height) / 12), bw = bh * th.brickAspect
             var seed: UInt32 = 7                                  // fixed seed = same wall every time
             func rnd() -> Int { seed = (seed &* 9301 &+ 49297) % 233280; return Int(seed) }
             var y: CGFloat = 0, row = 0
             while y < size.height {
                 var x: CGFloat = row % 2 == 1 ? -bw / 2 : 0
                 while x < size.width {
-                    g.setFillColor(UIColor(hex: tones[rnd() % tones.count]).cgColor)
-                    g.fill(CGRect(x: x + 3, y: y + 3, width: bw - 6, height: bh - 6))
-                    g.setFillColor(UIColor(white: 1, alpha: 0.07).cgColor)            // lit top edge
+                    let block = CGRect(x: x + 3, y: y + 3, width: bw - 6, height: bh - 6)
+                    g.setFillColor(th.blocks[rnd() % th.blocks.count].cgColor)
+                    // ice blocks and basalt get rounder corners so they don't look like the stone wall
+                    if th.pattern == .iceBlocks || th.pattern == .basalt {
+                        g.addPath(roundRect(block.minX, block.minY, block.width, block.height, bh * 0.16)); g.fillPath()
+                    } else {
+                        g.fill(block)
+                    }
+                    g.setFillColor(UIColor(white: 1, alpha: th.pattern == .iceBlocks ? 0.14 : 0.07).cgColor)   // lit top edge
                     g.fill(CGRect(x: x + 3, y: y + 3, width: bw - 6, height: 4))
                     g.setFillColor(UIColor(white: 0, alpha: 0.28).cgColor)            // shadowed bottom edge
                     g.fill(CGRect(x: x + 3, y: y + bh - 9, width: bw - 6, height: 6))
+                    decorate(g, th, block, roll: rnd())
                     x += bw
                 }
                 y += bh; row += 1
@@ -387,11 +442,45 @@ enum Art {
         }
     }
 
+    /// The little extra on each block that tells the worlds apart. `roll` is a random number so
+    /// only some blocks get one (the wall would look busy if every block had it).
+    private static func decorate(_ g: CGContext, _ th: WorldTheme, _ b: CGRect, roll: Int) {
+        switch th.pattern {
+        case .bricks:
+            break
+        case .mossy:
+            // a lumpy green cap of moss on the top edge of about half the blocks
+            guard roll % 2 == 0 else { return }
+            let w = b.width * (0.35 + CGFloat(roll % 5) * 0.08), x0 = b.minX + CGFloat(roll % 7) / 7 * (b.width - w)
+            g.setFillColor(th.accent.withAlphaComponent(0.85).cgColor)
+            for i in 0..<3 {
+                let r = b.height * (0.2 - CGFloat(i % 2) * 0.05)
+                g.fillEllipse(in: CGRect(x: x0 + w * CGFloat(i) / 3, y: b.minY - r * 0.4, width: w / 2, height: r * 1.6))
+            }
+            g.setFillColor(UIColor(white: 1, alpha: 0.18).cgColor)
+            g.fillEllipse(in: CGRect(x: x0 + w * 0.2, y: b.minY + 1, width: w * 0.2, height: 3))
+        case .iceBlocks:
+            // a slanted white shine stripe, like light on glass
+            g.setFillColor(th.accent.withAlphaComponent(0.22).cgColor)
+            let sx = b.minX + b.width * (0.2 + CGFloat(roll % 4) * 0.12)
+            g.addPath(poly(1, [(sx, b.minY + 6), (sx + 9, b.minY + 6), (sx + 9 - b.height * 0.35, b.maxY - 8),
+                               (sx - b.height * 0.35, b.maxY - 8)]))
+            g.fillPath()
+        case .basalt:
+            // a hot ember speck on some blocks; the mortar between the blocks is the lava itself
+            guard roll % 3 == 0 else { return }
+            g.setFillColor(th.accent.withAlphaComponent(0.8).cgColor)
+            let r = b.height * 0.05
+            g.fillEllipse(in: CGRect(x: b.minX + b.width * (0.2 + CGFloat(roll % 6) * 0.1), y: b.midY, width: r * 2, height: r * 2))
+        }
+    }
+
     /// Stone slab under the board, with a dark socket for every dot
-    static func boardSlab(side: CGFloat, cell: CGFloat, pad: CGFloat, n: Int) -> SKTexture {
-        texture(CGSize(width: side, height: side)) { g in
+    static func boardSlab(side: CGFloat, cell: CGFloat, pad: CGFloat, n: Int, world: World = .dungeon) -> SKTexture {
+        let th = world.theme
+        return texture(CGSize(width: side, height: side)) { g in
             let box = roundRect(2.5, 2.5, side - 5, side - 5, cell * 0.32)
-            g.addPath(box); g.setFillColor(UIColor(hex: 0x2a2236).cgColor); g.fillPath()
+            g.addPath(box); g.setFillColor(th.slab.cgColor); g.fillPath()
             g.setFillColor(UIColor(white: 1, alpha: 0.08).cgColor)
             g.addPath(roundRect(10, 9, side - 20, 6, 3)); g.fillPath()
             g.setFillColor(UIColor(white: 0, alpha: 0.28).cgColor)
@@ -415,27 +504,40 @@ enum Art {
     }
     static let torchStickAnchor = CGPoint(x: 0.5, y: 1 - 0.1 / 1.4)
 
-    /// Flame (orange outer, yellow inner). Its bottom centre is the anchor, so it flickers upward.
-    static let flame: SKTexture = texture(CGSize(width: torchS * 1.6, height: torchS * 1.8)) { g in
-        g.translateBy(x: torchS * 0.8, y: torchS * 1.65)
-        func flamePath(_ k: CGFloat) -> CGPath {
-            shape(torchS * k) { p in
-                p.move(0, -1.5); p.curve(0.7, -0.6, 0.5, 0, 0, 0); p.curve(-0.5, 0, -0.7, -0.6, 0, -1.5); p.close()
+    /// Flame (outer + inner colour from the world). Its bottom centre is the anchor, so it flickers upward.
+    private static var flameCache: [World: SKTexture] = [:]
+    static func flame(_ world: World) -> SKTexture {
+        if let t = flameCache[world] { return t }
+        let th = world.theme
+        let t = texture(CGSize(width: torchS * 1.6, height: torchS * 1.8)) { g in
+            g.translateBy(x: torchS * 0.8, y: torchS * 1.65)
+            func flamePath(_ k: CGFloat) -> CGPath {
+                shape(torchS * k) { p in
+                    p.move(0, -1.5); p.curve(0.7, -0.6, 0.5, 0, 0, 0); p.curve(-0.5, 0, -0.7, -0.6, 0, -1.5); p.close()
+                }
             }
+            g.addPath(flamePath(1)); g.setFillColor(th.flameOuter.cgColor); g.fillPath()
+            g.addPath(flamePath(1)); g.setStrokeColor(Palette.ink.cgColor); g.setLineWidth(torchS * 0.12); g.strokePath()
+            g.addPath(flamePath(0.6)); g.setFillColor(th.flameInner.cgColor); g.fillPath()
         }
-        g.addPath(flamePath(1)); g.setFillColor(UIColor(hex: 0xff7a1a).cgColor); g.fillPath()
-        g.addPath(flamePath(1)); g.setStrokeColor(Palette.ink.cgColor); g.setLineWidth(torchS * 0.12); g.strokePath()
-        g.addPath(flamePath(0.6)); g.setFillColor(UIColor(hex: 0xffe14d).cgColor); g.fillPath()
+        flameCache[world] = t
+        return t
     }
     static let flameAnchor = CGPoint(x: 0.5, y: 1 - 1.65 / 1.8)
 
-    /// Soft warm glow (the only gradient in the game — it's light, not a surface)
-    static let glow: SKTexture = centered(CGSize(width: torchS * 10, height: torchS * 10)) { g in
-        let colors = [UIColor(red: 1, green: 0.6, blue: 0.2, alpha: 0.4).cgColor,
-                      UIColor(red: 1, green: 0.47, blue: 0.16, alpha: 0).cgColor] as CFArray
-        if let grad = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: [0, 1]) {
-            g.drawRadialGradient(grad, startCenter: .zero, startRadius: 0, endCenter: .zero, endRadius: torchS * 5, options: [])
+    /// Soft glow in the world's light colour (the only gradient in the game — it's light, not a surface)
+    private static var glowCache: [World: SKTexture] = [:]
+    static func glow(_ world: World) -> SKTexture {
+        if let t = glowCache[world] { return t }
+        let t = centered(CGSize(width: torchS * 10, height: torchS * 10)) { g in
+            let c = world.theme.glow
+            let colors = [c.withAlphaComponent(0.4).cgColor, c.withAlphaComponent(0).cgColor] as CFArray
+            if let grad = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: [0, 1]) {
+                g.drawRadialGradient(grad, startCenter: .zero, startRadius: 0, endCenter: .zero, endRadius: torchS * 5, options: [])
+            }
         }
+        glowCache[world] = t
+        return t
     }
 
     // MARK: Boss bits

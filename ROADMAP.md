@@ -48,7 +48,7 @@ Keep `AGENTS.md` design rules in mind: no fail state, no reading required, never
 - [ ] **Save mid-room** (`dd-amk`): keep the grid, hp and moves if the app is closed during a room.
 - [ ] **Accessibility** (`dd-ost`): VoiceOver labels on cards and buttons, honour Reduce Motion (no screen shake,
   softer bursts), and check the treasures are distinguishable in greyscale (shapes already differ).
-- [ ] **World themes** (`dd-rk1`): alternate dungeon tilesets per world (moss cave, ice crypt, lava forge) every 8 rooms.
+- [x] **World themes** (`dd-rk1`): the wall, board slab and torch flames change after every boss (every 4 rooms): dungeon → moss cave → ice crypt → lava forge, then repeat. Rules in `World.swift`, colours in `WorldTheme` (`Art.swift`), fade on the first room of a new world.
 
 ## Later / maybe
 

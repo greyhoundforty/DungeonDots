@@ -53,6 +53,8 @@ record any gap under "Version gaps" below.
 
 ```
 DungeonDotsApp.swift  SwiftUI: SpriteView full-screen + HUD (title, mute) + parchment cards + settings
+World.swift           Pure world rule: `World.forRoom(room, bossEvery:)` picks the wall style (changes after each boss,
+                      cycles dungeon → moss cave → ice crypt → lava forge); colours are `WorldTheme` in Art.swift
 Stickers.swift        Pure sticker-collection rules (StickerBook); StickerBookView.swift draws the book
 MapView.swift         SwiftUI dungeon map shown after a room is cleared (replaces the old Next room card)
 GameState.swift       @Observable state shared by SwiftUI and the scene; saved in UserDefaults
@@ -138,6 +140,7 @@ JavaScript syntax check: extract the `<script>` block and run `node --check`.
 | Boss rooms (crown, weakness ×3, stomp rubble) | ✅ | ✅ |
 | iPad landscape layout | ✅ | ❌ portrait only |
 | Haptics | ✅ (iPhone) | ❌ |
+| World themes (wall, slab and torch colours change after each boss) | ✅ | ❌ |
 | Bomb power-up (chain of 6+ leaves a bomb, tap = 3×3 clear) | ✅ | ❌ |
 
 ## Where the work is (start here in a new session)
