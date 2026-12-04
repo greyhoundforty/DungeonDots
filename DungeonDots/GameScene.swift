@@ -7,27 +7,26 @@
 import SpriteKit
 import SwiftUI
 
-/// One treasure (or rubble) on the board.
+/// The picture of one `Tile`: its sprite, and where on screen it's drawn right now.
+/// The rules live in `Board`; a Dot only knows how to look and fall.
 final class Dot {
-    var type: Int
-    var rock = false
+    let tile: Tile
+    var type: Int { tile.type }
+    var rock: Bool { tile.rock }
     var y: CGFloat          // the row it's DRAWN at; falls toward its real row (can start above the board)
     var vy: CGFloat = 0     // falling speed, in rows per second
     let node = SKNode()     // moves around; grows a little while it's part of your chain
     let sprite: SKSpriteNode   // the picture; squashes on landing and hops for hints
 
-    init(type: Int, y: CGFloat) {
-        self.type = type
+    init(tile: Tile, y: CGFloat) {
+        self.tile = tile
         self.y = y
-        sprite = SKSpriteNode(texture: Art.itemTextures[type])
+        sprite = SKSpriteNode(texture: tile.rock ? Art.rockTexture : Art.itemTextures[tile.type])
         node.addChild(sprite)
     }
-    /// Swap the picture after `type` or `rock` changes
+    /// Swap the picture after the tile's `type` or `rock` changes
     func refresh() { sprite.texture = rock ? Art.rockTexture : Art.itemTextures[type] }
 }
-
-/// A board position: column c (0 = left), row r (0 = top)
-struct Cell: Equatable { let c: Int; let r: Int }
 
 final class GameScene: SKScene {
     let state: GameState
@@ -61,7 +60,8 @@ final class GameScene: SKScene {
     private var dotSize: CGFloat { cs * 0.86 }
 
     // Game state
-    private var grid: [[Dot?]] = []            // grid[col][row]; nil only for a moment while clearing
+    private var board: Board                   // the rules and the tiles (no pictures)
+    private var dots: [Int: Dot] = [:]         // the picture for each tile, by Tile.id
     private var path: [Cell] = []
     private var loop = false, dragging = false
     private var pointer = CGPoint.zero
@@ -93,6 +93,7 @@ final class GameScene: SKScene {
 
     init(state: GameState) {
         self.state = state
+        board = Board(n: N, colors: 3, maxRocks: maxRocks)
         super.init(size: CGSize(width: 390, height: 844))    // SpriteView resizes us right away
         scaleMode = .resizeFill
         anchorPoint = .zero
@@ -159,7 +160,7 @@ final class GameScene: SKScene {
             cs = bs / CGFloat(N)
             bx = (W - bs) / 2
             by = bottom
-            mx = W / 2                          // centre the monster (portrait never set this, so it sat at x = 0)
+            mx = W / 2                          // monster sits centred above the board
             hpW = min(W * 0.62, 340)
             hpY = boardTop + cs * 0.22 + 16 + hpH / 2
             let low = hpY + hpH / 2 + 12            // monster's feet go above the health bar
@@ -201,9 +202,7 @@ final class GameScene: SKScene {
         chest?.setScale(ms * 0.9 / MonsterArt.S)
         positionBubble()
 
-        for c in 0..<grid.count {
-            for r in 0..<N { if let d = grid[c][r] { d.sprite.size = CGSize(width: dotSize, height: dotSize) } }
-        }
+        for d in dots.values { d.sprite.size = CGSize(width: dotSize, height: dotSize) }
         lineInk.lineWidth = cs * 0.26
         lineColor.lineWidth = cs * 0.15
         updateLine()
@@ -232,11 +231,12 @@ final class GameScene: SKScene {
 
         fxLayer.removeAllChildren()
         dotLayer.removeAllChildren()
+        dots = [:]
+        board = Board(n: N, colors: colors, maxRocks: maxRocks)
         // every dot starts above the board so they all rain down into place
-        grid = (0..<N).map { c in
-            (0..<N).map { r in makeDot(y: CGFloat(r - N - 1) - CGFloat(c) * 0.3) }
+        for c in 0..<N {
+            for r in 0..<N { addDot(for: board.grid[c][r], y: CGFloat(r - N - 1) - CGFloat(c) * 0.3) }
         }
-        ensureMove()
 
         monster?.removeFromParent()
         chest?.removeFromParent(); chest = nil
@@ -253,7 +253,6 @@ final class GameScene: SKScene {
         layout()
 
         guard intro else { return }
-        state.showReset = false
         state.screen = .playing
         if spec.boss {
             showBanner("BOSS!")
@@ -263,39 +262,26 @@ final class GameScene: SKScene {
         }
     }
 
-    private func makeDot(y: CGFloat) -> Dot {
-        let d = Dot(type: Int.random(in: 0..<colors), y: y)
+    /// Make the picture for a tile and put it on the board layer (hidden until it falls into view)
+    @discardableResult
+    private func addDot(for tile: Tile, y: CGFloat) -> Dot {
+        let d = Dot(tile: tile, y: y)
         d.sprite.size = CGSize(width: dotSize, height: dotSize)
         d.node.isHidden = true
         dotLayer.addChild(d.node)
+        dots[tile.id] = d
         return d
     }
 
-    private func dot(_ cell: Cell) -> Dot { grid[cell.c][cell.r]! }
+    private func dot(_ cell: Cell) -> Dot { dots[board[cell].id]! }
+
+    /// Redraw every picture after the board re-coloured or re-rocked itself
+    private func refreshDots() { for d in dots.values { d.refresh() } }
 
     /// Have all the dots landed?
     private var settled: Bool {
-        for c in 0..<N { for r in 0..<N where grid[c][r]!.y != CGFloat(r) { return false } }
+        for c in 0..<N { for r in 0..<N where dot(Cell(c: c, r: r)).y != CGFloat(r) { return false } }
         return true
-    }
-
-    /// Two neighbouring matching dots (not rubble), if there are any
-    private func findPair() -> [Cell]? {
-        func match(_ a: Dot, _ b: Dot) -> Bool { !a.rock && !b.rock && a.type == b.type }
-        for c in 0..<N {
-            for r in 0..<N {
-                if c < N - 1, match(grid[c][r]!, grid[c + 1][r]!) { return [Cell(c: c, r: r), Cell(c: c + 1, r: r)] }
-                if r < N - 1, match(grid[c][r]!, grid[c][r + 1]!) { return [Cell(c: c, r: r), Cell(c: c, r: r + 1)] }
-            }
-        }
-        return nil
-    }
-
-    /// Make sure he's never stuck: re-roll the treasures until a move exists
-    private func ensureMove() {
-        while findPair() == nil {
-            for col in grid { for d in col where !(d?.rock ?? true) { d!.type = Int.random(in: 0..<colors); d!.refresh() } }
-        }
     }
 
     // MARK: - Frame update
@@ -306,9 +292,9 @@ final class GameScene: SKScene {
         idle += dt
 
         // Falling: speed up until a dot reaches its row, then a little squash on landing
-        for c in 0..<grid.count {
+        for c in 0..<N {
             for r in 0..<N {
-                guard let d = grid[c][r] else { continue }
+                let d = dot(Cell(c: c, r: r))
                 let target = CGFloat(r)
                 if d.y < target {
                     d.vy += CGFloat(dt) * 45
@@ -327,7 +313,7 @@ final class GameScene: SKScene {
         updateHearts()
 
         // Hint: after a few quiet seconds, two matching dots start hopping
-        if hint == nil, idle > hintDelay, !dragging, !won, state.screen == .playing, settled, let pair = findPair() {
+        if hint == nil, idle > hintDelay, !dragging, !won, state.screen == .playing, settled, let pair = board.findPair() {
             hint = pair
             let hop = SKAction.sequence([.scale(to: 1.15, duration: 0.15), .scale(to: 1, duration: 0.15)])
             for cell in pair { dot(cell).sprite.run(.repeatForever(hop), withKey: "hint") }
@@ -338,7 +324,7 @@ final class GameScene: SKScene {
 
     private func clearHint() {
         for cell in hint ?? [] {
-            guard let d = grid[cell.c][cell.r] else { continue }
+            let d = dot(cell)
             d.sprite.removeAction(forKey: "hint")
             d.sprite.setScale(1)
         }
@@ -467,7 +453,7 @@ final class GameScene: SKScene {
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) { release() }
 
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
-        for cell in path { grid[cell.c][cell.r]?.node.setScale(1) }
+        for cell in path { dot(cell).node.setScale(1) }
         path = []; loop = false; dragging = false
         updateLine()
     }
@@ -483,10 +469,8 @@ final class GameScene: SKScene {
         if wasLoop {
             // a square grabs EVERY treasure of that colour on the board
             let t = dot(chain[0]).type
-            var all: [Cell] = []
-            for c in 0..<N { for r in 0..<N where !grid[c][r]!.rock && grid[c][r]!.type == t { all.append(Cell(c: c, r: r)) } }
             flash(Palette.items[t].base)
-            clear(all)
+            clear(board.cells(ofType: t))
         } else if chain.count >= 2 {
             clear(chain)
         } else {
@@ -500,7 +484,7 @@ final class GameScene: SKScene {
 
     /// The chain line: an ink line underneath a coloured line, plus a stretch to your finger
     private func updateLine() {
-        guard let first = path.first, let d = grid[first.c][first.r] else {
+        guard let first = path.first else {
             lineInk.path = nil; lineColor.path = nil; return
         }
         let p = CGMutablePath()
@@ -511,44 +495,27 @@ final class GameScene: SKScene {
         if dragging && !loop { p.addLine(to: pointer) }
         lineInk.path = p
         lineColor.path = p
-        lineColor.strokeColor = Palette.items[d.type].base
+        lineColor.strokeColor = Palette.items[dot(first).type].base
     }
 
     // MARK: - Clearing
 
+    /// The Board decides what clears and how the columns refill; this just plays it out.
     private func clear(_ chosen: [Cell]) {
-        // Rubble touching (up/down/left/right) any cleared dot cracks open too
-        var cells = chosen
-        for cell in chosen {
-            for (dc, dr) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
-                let n = Cell(c: cell.c + dc, r: cell.r + dr)
-                guard n.c >= 0, n.c < N, n.r >= 0, n.r < N,
-                      let nd = grid[n.c][n.r], nd.rock, !cells.contains(n) else { continue }
-                cells.append(n)
-            }
-        }
-        if cells.count > chosen.count { Synth.shared.crumble() }
+        let result = board.clear(chosen)
+        if result.cracked > 0 { Synth.shared.crumble() }
 
-        var order = 0
-        for cell in cells {
-            guard let d = grid[cell.c][cell.r] else { continue }   // a square visits one cell twice
-            let p = center(cell.c, CGFloat(cell.r))
-            let t = d.rock ? -1 : d.type
-            burst(at: p, color: d.rock ? Palette.stone.light : Palette.items[t].base, count: 7)
+        for (order, gone) in result.removed.enumerated() {
+            let d = dots.removeValue(forKey: gone.tile.id)!
+            let p = center(gone.cell.c, CGFloat(gone.cell.r))
+            let t = gone.tile.rock ? -1 : gone.tile.type
+            burst(at: p, color: gone.tile.rock ? Palette.stone.light : Palette.items[t].base, count: 7)
             fly(type: t, from: p, delay: Double(order) * 0.07)   // one after another = rapid bonks
             d.node.removeFromParent()
-            grid[cell.c][cell.r] = nil
-            order += 1
         }
-
-        // Gravity: in each column keep the survivors and add new treasures above to fill the gaps
-        for c in 0..<N {
-            let keep = grid[c].compactMap { $0 }
-            let missing = N - keep.count
-            let fresh: [Dot?] = (0..<missing).map { i in makeDot(y: CGFloat(i - missing) - 0.6) }
-            grid[c] = fresh + keep.map { Optional($0) }
-        }
-        ensureMove()
+        // New treasures start above the board and fall into the gaps
+        for s in result.spawned { addDot(for: s.tile, y: CGFloat(s.offset) - 0.6) }
+        if result.rerolled { refreshDots() }
         Synth.shared.chime()
         Haptics.pop()
     }
@@ -635,21 +602,15 @@ final class GameScene: SKScene {
         shake(0.45)
         Synth.shared.roar()
         Haptics.thump()
-        let rocks = grid.joined().filter { $0?.rock ?? false }.count
-        var free: [Cell] = []
-        for c in 0..<N {
-            for r in 0..<N where !grid[c][r]!.rock && !path.contains(Cell(c: c, r: r)) { free.append(Cell(c: c, r: r)) }
-        }
-        free.shuffle()
-        for cell in free.prefix(max(0, min(2, maxRocks - rocks))) {
+        let rocked = board.addRubble(count: 2, avoiding: path)
+        for cell in rocked {
             let d = dot(cell)
-            d.rock = true
             d.refresh()
             d.sprite.setScale(1.7)                       // pops in big, then settles
             d.sprite.run(.scale(to: 1, duration: 0.25))
             burst(at: center(cell.c, CGFloat(cell.r)), color: Palette.stone.light, count: 8)
         }
-        ensureMove()
+        refreshDots()        // ensureMove may have re-coloured the board
     }
 
     /// Speech bubble showing the boss's weakness as a picture + "x3" (no reading needed)

@@ -24,14 +24,40 @@ struct ContentView: View {
                     // 60fps is plenty for this game and saves battery on 120Hz iPads
                     SpriteView(scene: scene, preferredFramesPerSecond: 60)
                         .ignoresSafeArea()
+                        // When the room is cleared the whole scene (dots included) goes hazy and grey
+                        // so the dungeon map can pop in front of it in full colour.
+                        .blur(radius: state.screen == .won ? 7 : 0)
+                        .saturation(state.screen == .won ? 0.15 : 1)
+                        .brightness(state.screen == .won ? -0.04 : 0)
+                        .animation(.easeInOut(duration: 0.7), value: state.screen)
                 }
                 HUDView(state: state)
-                if state.screen != .playing {
+                if state.screen == .start {
                     CardView(state: state) { scene?.startLevel() }
                         .transition(.scale(scale: 0.85).combined(with: .opacity))
                 }
+                if state.screen == .won {
+                    // After a room is cleared the dungeon map replaces the old "Next room" card
+                    MapView(state: state, bossEvery: scene?.bossEvery ?? 4) { scene?.startLevel() }
+                        .transition(.opacity.animation(.easeOut(duration: 0.5).delay(0.45)))   // after the haze has set in
+                }
+                if state.showBook {
+                    StickerBookView(state: state)
+                        .transition(.scale(scale: 0.9).combined(with: .opacity))
+                }
+                if state.showSettings {
+                    // Jumping to a room (or resetting to room 1) starts that room straight away
+                    SettingsView(state: state) { room in
+                        state.level = room
+                        state.showSettings = false
+                        scene?.startLevel()
+                    }
+                    .transition(.scale(scale: 0.85).combined(with: .opacity))
+                }
             }
             .animation(.spring(duration: 0.35), value: state.screen)
+            .animation(.spring(duration: 0.35), value: state.showSettings)
+            .animation(.spring(duration: 0.35), value: state.showBook)
             .onAppear {
                 state.insets = geo.safeAreaInsets
                 if scene == nil { scene = GameScene(state: state) }
@@ -58,20 +84,31 @@ struct HUDView: View {
                 OutlinedText(text: state.title, size: 28,
                              color: state.bossRoom ? Color(hex: 0xff9f8a) : Color(hex: 0xffe2a8))
                     .padding(.horizontal, 64)        // keep clear of the sound button
+                    .opacity(state.screen == .won ? 0 : 1)   // the map shows its own title; two would overlap
                 HStack {
                     Spacer()
-                    Button {
-                        Synth.shared.wake()
-                        state.muted.toggle()
-                    } label: {
-                        Image(systemName: state.muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
-                            .font(.system(size: 18, weight: .bold))
-                            .foregroundStyle(Color(hex: 0xf6e7c1))
-                            .frame(width: 48, height: 48)
-                            .background(RoundedRectangle(cornerRadius: 14).fill(Color(hex: 0x3b3048)))
-                            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color(hex: 0x1a0f1f), lineWidth: 3))
-                    }
-                    .accessibilityLabel(state.muted ? "Turn sound on" : "Turn sound off")
+                    // Tap = mute. Hold for 2 seconds = parent settings. It's a plain view with two
+                    // gestures rather than a Button, because a Button swallows the long press.
+                    Image(systemName: state.muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                        .font(.system(size: 18, weight: .bold))
+                        .foregroundStyle(Color(hex: 0xf6e7c1))
+                        .frame(width: 48, height: 48)
+                        .background(RoundedRectangle(cornerRadius: 14).fill(Color(hex: 0x3b3048)))
+                        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color(hex: 0x1a0f1f), lineWidth: 3))
+                        .contentShape(RoundedRectangle(cornerRadius: 14))
+                        .onTapGesture {
+                            Synth.shared.wake()
+                            state.muted.toggle()
+                        }
+                        .onLongPressGesture(minimumDuration: 2) {
+                            Haptics.thump()
+                            state.showSettings = true
+                        }
+                        .accessibilityElement()
+                        .accessibilityAddTraits(.isButton)
+                        .accessibilityLabel(state.muted ? "Turn sound on" : "Turn sound off")
+                        .accessibilityAction { state.muted.toggle() }
+                        .accessibilityAction(named: "Parent settings") { state.showSettings = true }
                 }
             }
             .padding(.horizontal, 12)
@@ -130,15 +167,6 @@ struct CardView: View {
                 }
                 .buttonStyle(ChunkyButtonStyle())
                 .padding(.top, 6)
-                if state.showReset {
-                    Button("Start again from room 1") {
-                        state.level = 1
-                        onGo()
-                    }
-                    .font(.system(size: 15, weight: .bold, design: .rounded))
-                    .underline()
-                    .frame(minHeight: 44)
-                }
             }
             .multilineTextAlignment(.center)
             .foregroundStyle(ink)
@@ -152,6 +180,72 @@ struct CardView: View {
             )
             .padding(24)
         }
+    }
+}
+
+// MARK: - Parent settings (long-press the sound button for 2 seconds)
+
+struct SettingsView: View {
+    @Bindable var state: GameState
+    /// Start this room now (also used for "start again", which is room 1)
+    let onJump: (Int) -> Void
+    @State private var room = 1
+    @State private var confirmReset = false
+    private let ink = Color(hex: 0x1a0f1f)
+
+    var body: some View {
+        ZStack {
+            Color.black.opacity(0.55).ignoresSafeArea()
+            VStack(spacing: 16) {
+                Text("For grown-ups")
+                    .font(.system(size: 30, weight: .black, design: .rounded))
+                    .foregroundStyle(Color(hex: 0xc2410c))
+
+                Toggle("Sound", isOn: Binding(get: { !state.muted }, set: { state.muted = !$0 }))
+                Toggle("Buzzing (iPhone)", isOn: $state.haptics)
+
+                Divider().overlay(ink.opacity(0.4))
+
+                HStack {
+                    Text("Jump to room")
+                    Spacer()
+                    Stepper("\(room)", value: $room, in: 1...max(room, state.level + 20))
+                        .labelsHidden()
+                    Text("\(room)")
+                        .font(.system(size: 22, weight: .black, design: .rounded))
+                        .frame(minWidth: 36)
+                }
+                Button("Go to room \(room)") { onJump(room) }
+                    .buttonStyle(ChunkyButtonStyle())
+                    .padding(.top, 2)
+
+                Button("Reset progress to room 1") { confirmReset = true }
+                    .font(.system(size: 15, weight: .bold, design: .rounded))
+                    .underline()
+                    .frame(minHeight: 44)
+                    .confirmationDialog("Start again from room 1?", isPresented: $confirmReset, titleVisibility: .visible) {
+                        Button("Reset progress", role: .destructive) { onJump(1) }
+                        Button("Keep playing", role: .cancel) { }
+                    }
+
+                Button("Close") { state.showSettings = false }
+                    .font(.system(size: 17, weight: .bold, design: .rounded))
+                    .frame(minHeight: 44)
+            }
+            .font(.system(size: 18, weight: .bold, design: .rounded))
+            .tint(Color(hex: 0xff8a2a))
+            .foregroundStyle(ink)
+            .padding(26)
+            .frame(maxWidth: 420)
+            .background(
+                RoundedRectangle(cornerRadius: 26)
+                    .fill(Color(hex: 0xf6e7c1))
+                    .overlay(RoundedRectangle(cornerRadius: 26).stroke(ink, lineWidth: 5))
+                    .background(RoundedRectangle(cornerRadius: 26).fill(ink).offset(y: 10))
+            )
+            .padding(24)
+        }
+        .onAppear { room = state.level }
     }
 }
 

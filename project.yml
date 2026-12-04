@@ -19,6 +19,9 @@ targets:
     platform: iOS
     sources:
       - DungeonDots
+    scheme:
+      testTargets:
+        - DungeonDotsTests
     configFiles:
       Debug: Config/Signing.xcconfig
       Release: Config/Signing.xcconfig
@@ -42,3 +45,16 @@ targets:
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
         ITSAppUsesNonExemptEncryption: false
+
+  # Unit tests for the pure rules in Board.swift. Run with `mise run test`.
+  DungeonDotsTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - DungeonDotsTests
+    dependencies:
+      - target: DungeonDots
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: dev.greyhoundforty.DungeonDotsTests

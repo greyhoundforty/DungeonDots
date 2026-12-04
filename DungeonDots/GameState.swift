@@ -23,6 +23,25 @@ final class GameState {
         }
     }
 
+    /// Buzzing on iPhone. On unless a parent switches it off in settings.
+    var haptics: Bool {
+        didSet {
+            Haptics.enabled = haptics
+            UserDefaults.standard.set(haptics, forKey: Self.hapticsKey)
+        }
+    }
+
+    /// Stickers he has found (one drops from every chest). Saved.
+    var stickers: StickerBook {
+        didSet { UserDefaults.standard.set(stickers.saved, forKey: Self.stickersKey) }
+    }
+    /// The sticker the latest chest dropped (shown on the map with a glow), if any
+    var newSticker: Int?
+    var showBook = false
+
+    /// The parent settings card (opened by long-pressing the sound button)
+    var showSettings = false
+
     // Top title ("Room 3 · Rocky")
     var title = ""
     var bossRoom = false
@@ -32,23 +51,25 @@ final class GameState {
     var cardBody = "Drag your finger to connect matching treasures. Every one you grab bonks the monster!"
     var cardNote = "Make a square to grab every treasure of that colour."
     var buttonText = "Play"
-    var showReset = false
 
     /// Notch / home-indicator space, so the game keeps clear of them
     var insets = EdgeInsets()
 
     private static let levelKey = "dd-level"
     private static let mutedKey = "dd-muted"
+    private static let hapticsKey = "dd-haptics"
+    private static let stickersKey = "dd-stickers"
 
     init() {
         let saved = UserDefaults.standard.integer(forKey: Self.levelKey)   // 0 if never saved
         level = max(1, saved)
         muted = UserDefaults.standard.bool(forKey: Self.mutedKey)
-        Synth.shared.muted = muted
-        if level > 1 {
-            buttonText = "Play room \(level)"
-            showReset = true
-        }
+        // object(forKey:) is nil until it has been saved once, which means "never touched": default on
+        haptics = UserDefaults.standard.object(forKey: Self.hapticsKey) as? Bool ?? true
+        stickers = StickerBook(collected: Set(UserDefaults.standard.array(forKey: Self.stickersKey) as? [Int] ?? []))
+        Synth.shared.muted = muted      // (every property must be set before self is used)
+        Haptics.enabled = haptics
+        if level > 1 { buttonText = "Play room \(level)" }
     }
 
     /// Called by the scene whenever a new room is set up
@@ -63,7 +84,7 @@ final class GameState {
         cardBody = "You bonked \(beat.name)! " + (beat.boss ? "The golden crown is yours." : "The treasure is yours.")
         cardNote = next.boss ? "Uh oh… a BOSS is next: \(next.name)!" : "Next up: \(next.name)"
         buttonText = "Next room"
-        showReset = false
+        newSticker = stickers.award()           // the chest's prize
         screen = .won
     }
 }
