@@ -31,6 +31,14 @@ final class GameState {
         }
     }
 
+    /// Stickers he has found (one drops from every chest). Saved.
+    var stickers: StickerBook {
+        didSet { UserDefaults.standard.set(stickers.saved, forKey: Self.stickersKey) }
+    }
+    /// The sticker the latest chest dropped (shown on the map with a glow), if any
+    var newSticker: Int?
+    var showBook = false
+
     /// The parent settings card (opened by long-pressing the sound button)
     var showSettings = false
 
@@ -50,6 +58,7 @@ final class GameState {
     private static let levelKey = "dd-level"
     private static let mutedKey = "dd-muted"
     private static let hapticsKey = "dd-haptics"
+    private static let stickersKey = "dd-stickers"
 
     init() {
         let saved = UserDefaults.standard.integer(forKey: Self.levelKey)   // 0 if never saved
@@ -57,6 +66,7 @@ final class GameState {
         muted = UserDefaults.standard.bool(forKey: Self.mutedKey)
         // object(forKey:) is nil until it has been saved once, which means "never touched": default on
         haptics = UserDefaults.standard.object(forKey: Self.hapticsKey) as? Bool ?? true
+        stickers = StickerBook(collected: Set(UserDefaults.standard.array(forKey: Self.stickersKey) as? [Int] ?? []))
         Synth.shared.muted = muted      // (every property must be set before self is used)
         Haptics.enabled = haptics
         if level > 1 { buttonText = "Play room \(level)" }
@@ -74,6 +84,7 @@ final class GameState {
         cardBody = "You bonked \(beat.name)! " + (beat.boss ? "The golden crown is yours." : "The treasure is yours.")
         cardNote = next.boss ? "Uh oh… a BOSS is next: \(next.name)!" : "Next up: \(next.name)"
         buttonText = "Next room"
+        newSticker = stickers.award()           // the chest's prize
         screen = .won
     }
 }

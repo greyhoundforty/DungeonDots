@@ -41,6 +41,10 @@ struct ContentView: View {
                     MapView(state: state, bossEvery: scene?.bossEvery ?? 4) { scene?.startLevel() }
                         .transition(.opacity.animation(.easeOut(duration: 0.5).delay(0.45)))   // after the haze has set in
                 }
+                if state.showBook {
+                    StickerBookView(state: state)
+                        .transition(.scale(scale: 0.9).combined(with: .opacity))
+                }
                 if state.showSettings {
                     // Jumping to a room (or resetting to room 1) starts that room straight away
                     SettingsView(state: state) { room in
@@ -53,6 +57,7 @@ struct ContentView: View {
             }
             .animation(.spring(duration: 0.35), value: state.screen)
             .animation(.spring(duration: 0.35), value: state.showSettings)
+            .animation(.spring(duration: 0.35), value: state.showBook)
             .onAppear {
                 state.insets = geo.safeAreaInsets
                 if scene == nil { scene = GameScene(state: state) }

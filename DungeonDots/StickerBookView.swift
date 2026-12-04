@@ -1,0 +1,100 @@
+//  StickerBookView.swift
+//  The sticker book: a grid of every sticker. Found ones are in full colour, the rest are
+//  dark outlines waiting to be found. No reading needed, it's all pictures.
+
+import SwiftUI
+import SpriteKit
+
+/// Turns the game's drawn art into SwiftUI images (drawn once, then kept)
+enum StickerArt {
+    private static var cache: [Int: UIImage] = [:]
+
+    static func image(for id: Int) -> UIImage? {
+        if let hit = cache[id] { return hit }
+        let texture: SKTexture?
+        if id < StickerBook.itemCount {
+            texture = Art.itemTextures[id]
+        } else {
+            // A little photo of the animated monster puppet (wings, ahoge and all)
+            let spec = MonsterSpec.all[id - StickerBook.itemCount]
+            texture = SKView().texture(from: MonsterNode(spec: spec))
+        }
+        guard let cg = texture?.cgImage() else { return nil }
+        let image = UIImage(cgImage: cg)
+        cache[id] = image
+        return image
+    }
+
+    static func name(for id: Int) -> String {
+        id < StickerBook.itemCount ? "Treasure \(id + 1)" : MonsterSpec.all[id - StickerBook.itemCount].name
+    }
+}
+
+/// One square in the book (or the "new sticker" pop on the map)
+struct StickerTile: View {
+    let id: Int
+    let found: Bool
+    var glow = false
+    private let ink = Color(hex: 0x1a0f1f)
+
+    var body: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 18)
+                .fill(found ? Color(hex: 0xfff6dc) : Color(hex: 0x1a0f1f).opacity(0.12))
+            if found {
+                RoundedRectangle(cornerRadius: 18).stroke(ink, lineWidth: 3)
+            } else {
+                RoundedRectangle(cornerRadius: 18)
+                    .stroke(ink.opacity(0.35), style: StrokeStyle(lineWidth: 3, dash: [7, 6]))
+            }
+            if let image = StickerArt.image(for: id) {
+                Image(uiImage: image)
+                    .resizable().scaledToFit()
+                    .padding(12)
+                    // not found yet = a flat dark silhouette
+                    .colorMultiply(found ? .white : .black)
+                    .opacity(found ? 1 : 0.25)
+            }
+        }
+        .aspectRatio(1, contentMode: .fit)
+        .shadow(color: glow ? Color(hex: 0xffc832) : .clear, radius: 14)
+        .accessibilityLabel(found ? StickerArt.name(for: id) : "Sticker not found yet")
+    }
+}
+
+struct StickerBookView: View {
+    @Bindable var state: GameState
+    private let ink = Color(hex: 0x1a0f1f)
+
+    var body: some View {
+        ZStack {
+            Color.black.opacity(0.5).ignoresSafeArea()
+            VStack(spacing: 14) {
+                Text("Sticker book")
+                    .font(.system(size: 36, weight: .black, design: .rounded))
+                    .foregroundStyle(Color(hex: 0xc2410c))
+                ScrollView {
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 3), spacing: 12) {
+                        ForEach(0..<StickerBook.total, id: \.self) { id in
+                            StickerTile(id: id, found: state.stickers.has(id), glow: id == state.newSticker)
+                        }
+                    }
+                    .padding(8)
+                }
+                Button("Back") { state.showBook = false }
+                    .buttonStyle(ChunkyButtonStyle())
+                    .padding(.top, 4)
+            }
+            .foregroundStyle(ink)
+            .padding(24)
+            .frame(maxWidth: 460, maxHeight: 780)
+            .background(
+                RoundedRectangle(cornerRadius: 26)
+                    .fill(Color(hex: 0xf6e7c1))
+                    .overlay(RoundedRectangle(cornerRadius: 26).stroke(ink, lineWidth: 5))
+                    .background(RoundedRectangle(cornerRadius: 26).fill(ink).offset(y: 10))
+            )
+            .padding(24)
+        }
+    }
+}
