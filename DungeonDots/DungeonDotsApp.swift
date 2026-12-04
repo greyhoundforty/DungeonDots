@@ -61,6 +61,7 @@ struct ContentView: View {
             .onAppear {
                 state.insets = geo.safeAreaInsets
                 if scene == nil { scene = GameScene(state: state) }
+                Synth.shared.startMusic()           // the background tune (the sound button and settings can silence it)
             }
             .onChange(of: geo.safeAreaInsets) { _, newInsets in
                 state.insets = newInsets        // e.g. iPad rotated
@@ -202,6 +203,7 @@ struct SettingsView: View {
                     .foregroundStyle(Color(hex: 0xc2410c))
 
                 Toggle("Sound", isOn: Binding(get: { !state.muted }, set: { state.muted = !$0 }))
+                Toggle("Music", isOn: $state.music)
                 Toggle("Buzzing (iPhone)", isOn: $state.haptics)
 
                 Divider().overlay(ink.opacity(0.4))
