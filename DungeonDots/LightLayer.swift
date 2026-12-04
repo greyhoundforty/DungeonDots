@@ -70,7 +70,7 @@ final class LightLayer: SKNode {
             var nodes: [SKNode] = [], halos: [SKSpriteNode] = []
             for _ in 0..<2 {
                 let node = SKNode()
-                let halo = SKSpriteNode(texture: Art.glow)      // soft light behind the gem
+                let halo = SKSpriteNode(texture: Art.glow(.dungeon))   // soft light behind the gem (fully tinted below, so the world doesn't matter)
                 halo.color = tone.base
                 halo.colorBlendFactor = 1
                 halo.blendMode = .add

@@ -738,7 +738,7 @@ final class GameScene: SKScene {
         Synth.shared.beam()
         burst(at: start, color: colour.light, count: 10, power: 1.2)
 
-        let orb = SKSpriteNode(texture: Art.glow)               // a bright ball of light...
+        let orb = SKSpriteNode(texture: Art.glow(.dungeon))     // a bright ball of light (tinted below)...
         orb.color = colour.base
         orb.colorBlendFactor = 1
         orb.blendMode = .add
