@@ -93,6 +93,7 @@ mise run sim                 # build, install, launch in the iPad simulator ($SI
 DEVICE=helio mise run device # build, install, launch on the paired iPad mini (unlock it first)
 mise run open                # open in Xcode
 mise run clean
+LABEL=after mise run contact # web monsters -> contact sheets in build/contact/ (needs python3 with playwright + pillow)
 ```
 
 **Signing:** the Team ID lives in `mise.local.toml` (git-ignored, read by mise as `$DEVELOPMENT_TEAM`).
@@ -132,6 +133,7 @@ JavaScript syntax check: extract the `<script>` block and run `node --check`.
 | Feature | Native | Web |
 |---|---|---|
 | Anime-style monsters (big eyes, blush, ahoge, sweat drop) | ✅ | ❌ older cartoon style |
+| Monster materials (gel, stone, spirit, fur, plush, scales: `MonsterSpec.Material`; `DD_CLASSIC_ART=1` shows the old art) | ✅ | ❌ |
 | Hearts + damage stages | ✅ | ✅ |
 | Boss rooms (crown, weakness ×3, stomp rubble) | ✅ | ✅ |
 | iPad landscape layout | ✅ | ❌ portrait only |

@@ -12,3 +12,8 @@ xcuserdata/
 .beads-credential-key
 .beads/proxieddb/
 *.gate.lock*
+
+# Local secrets (AI Gateway key etc.)
+.env.local
+.env*.local
+node_modules/

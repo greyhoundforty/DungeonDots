@@ -66,6 +66,10 @@ xcrun devicectl device install app --device "$DEVICE" build/Build/Products/Debug
 xcrun devicectl device process launch --device "$DEVICE" "$BUNDLE_ID"
 """
 
+[tasks.contact]
+description = "Render all web-prototype monsters into contact sheets: LABEL=after mise run contact -> build/contact/"
+run = "python3 tools/contact_sheet.py --label \"${LABEL:-baseline}\""
+
 [tasks.clean]
 description = "Remove generated project and build output"
 run = "rm -rf DungeonDots.xcodeproj build Config/Local.xcconfig"
