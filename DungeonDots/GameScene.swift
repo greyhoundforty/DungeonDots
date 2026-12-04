@@ -244,6 +244,15 @@ final class GameScene: SKScene {
         let m = MonsterNode(spec: spec)
         monsterLayer.addChild(m)
         monster = m
+        #if DEBUG
+        // Debug only: launch with DD_HP=0.45 to start the room already damaged to 45% health, so the
+        // bandage / worried / dizzy stages can be checked without playing (see `simctl launch`).
+        if let raw = ProcessInfo.processInfo.environment["DD_HP"], let f = Double(raw) {
+            hp = max(1, Int((Double(maxHp) * f).rounded()))
+            shownHp = CGFloat(hp)
+            m.setHealth(CGFloat(hp) / CGFloat(maxHp))
+        }
+        #endif
         if spec.boss {
             let b = makeBubble()
             hudLayer.addChild(b)
