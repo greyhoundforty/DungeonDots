@@ -55,6 +55,7 @@ record any gap under "Version gaps" below.
 DungeonDotsApp.swift  SwiftUI: SpriteView full-screen + HUD (title, mute) + parchment cards
 GameState.swift       @Observable state shared by SwiftUI and the scene; saved in UserDefaults
                       (dd-level, dd-muted)
+Board.swift           Pure rules, no SpriteKit: Tile grid, findPair, ensureMove, clear + gravity, rubble
 GameScene.swift       SKScene: layout (portrait / iPad landscape), touches → chain, clearing,
                       gravity, flyers → bonk(), hearts, boss stomp, effects
 Monster.swift         MonsterSpec (data) · MonsterArt (drawing) · MonsterNode (animated puppet:
@@ -70,8 +71,10 @@ dots, refills the columns from above, and runs `ensureMove()`. When a flyer land
 `bonk(dmg)`, which updates hp, `MonsterNode.setHealth`, the hearts and `win()`. `update(_:)`
 animates falling dots (`Dot.y` → row), the health hearts, the hint and the monster's gaze.
 
-**Board model:** `grid[col][row]` holds a `Dot?` (it's `nil` only during `clear()`). Row 0 is the
-top. `center(c, r)` maps to screen space. A `Dot` with `rock == true` is rubble.
+**Board model:** `Board.grid[col][row]` holds a `Tile` (type + `rock`). Row 0 is the top. The scene keeps
+a `Dot` (sprite + falling position) per tile in `dots[tile.id]`. `center(c, r)` maps to screen space.
+A tile with `rock == true` is rubble. `Board.clear()` returns what was removed and what spawned, and the
+scene animates that.
 
 **Damage feedback** (`MonsterNode.setHealth`): the monster shrinks to 78% as it weakens.
 At ≤75% health it gets a plaster, at ≤50% a 2nd plaster and a worried face, and at ≤25% dizzy
@@ -83,6 +86,7 @@ stars and tears. Hearts: 5 for normal monsters, 7 for bosses, draining via a cro
 mise install                 # xcodegen
 mise run gen                 # write Config/Local.xcconfig from $DEVELOPMENT_TEAM + generate project
 mise run build               # compile for the simulator (use this to verify changes)
+mise run test                # unit tests for Board (XCTest, runs on the simulator)
 mise run sim                 # build, install, launch in the iPad simulator ($SIM_NAME)
 DEVICE=helio mise run device # build, install, launch on the paired iPad mini (unlock it first)
 mise run open                # open in Xcode
@@ -94,7 +98,7 @@ mise run clean
 is blank and device signing fails. Don't hard-code the Team ID anywhere that's committed.
 `DEVICE` is a name from `xcrun devicectl list devices` (this Mac: `helio`, an iPad mini A17 Pro).
 
-`mise run test` is planned (`dd-mmj`) and doesn't exist yet.
+`mise run test` runs `DungeonDotsTests/BoardTests.swift` against the pure rules in `Board.swift`.
 
 To check the web version, open `web/index.html` in a browser (it needs no server). A quick
 JavaScript syntax check: extract the `<script>` block and run `node --check`.

@@ -111,13 +111,15 @@ final class Synth {
 
 /// Little buzzes on iPhone (iPads don't have a haptic motor, so these do nothing there).
 enum Haptics {
+    /// Parents can switch buzzing off in settings (GameState keeps this in sync and saves it)
+    static var enabled = true
     private static let light = UIImpactFeedbackGenerator(style: .light)
     private static let medium = UIImpactFeedbackGenerator(style: .medium)
     private static let heavy = UIImpactFeedbackGenerator(style: .heavy)
     private static let notify = UINotificationFeedbackGenerator()
 
-    static func tick() { light.impactOccurred(intensity: 0.7) }      // each dot you add
-    static func pop() { medium.impactOccurred() }                    // a chain clears
-    static func thump() { heavy.impactOccurred() }                   // boss stomp, weakness hit
-    static func success() { notify.notificationOccurred(.success) }  // room cleared
+    static func tick() { if enabled { light.impactOccurred(intensity: 0.7) } }      // each dot you add
+    static func pop() { if enabled { medium.impactOccurred() } }                    // a chain clears
+    static func thump() { if enabled { heavy.impactOccurred() } }                   // boss stomp, weakness hit
+    static func success() { if enabled { notify.notificationOccurred(.success) } }  // room cleared
 }
