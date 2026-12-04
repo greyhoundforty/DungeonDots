@@ -259,3 +259,85 @@ final class KeyTests: XCTestCase {
         XCTAssertTrue(b.grid.joined().contains { $0 === key }, "the key survives and falls with its column")
     }
 }
+
+// MARK: - Slime boss goo
+
+final class GooTests: XCTestCase {
+    let n = 6
+
+    /// Same no-matching-neighbours layout as the other tests: colour = (col + row) % 3
+    func makeBoard() -> Board {
+        let b = Board(n: n, colors: 3, maxRocks: 8)
+        for c in 0..<n { for r in 0..<n { b.grid[c][r].type = (c + r) % 3; b.grid[c][r].rock = false; b.grid[c][r].bomb = false; b.grid[c][r].key = false; b.grid[c][r].goo = false } }
+        return b
+    }
+
+    func testGooIsCappedAndAvoidsTheChainBeingDragged() {
+        let b = makeBoard()
+        let avoid = [Cell(c: 0, r: 0), Cell(c: 1, r: 0)]
+        for _ in 0..<10 {
+            let covered = b.addGoo(count: 2, avoiding: avoid)
+            XCTAssertTrue(covered.allSatisfy { !avoid.contains($0) })
+            XCTAssertLessThanOrEqual(b.gooCount, b.maxGoo)
+        }
+        XCTAssertEqual(b.gooCount, b.maxGoo, "it fills up to the cap and stops")
+        XCTAssertNotNil(b.findPair(), "goo never leaves him stuck")
+    }
+
+    func testGooCoveredTreasuresCannotBeChainedOrMatched() {
+        let b = makeBoard()
+        // (5,5) is colour 1; its neighbour (5,4) gets the same colour but is covered in goo
+        b[Cell(c: 5, r: 4)].type = 1; b[Cell(c: 5, r: 4)].goo = true
+        XCTAssertNil(b.findPair(), "a goo-covered treasure never makes a pair")
+        XCTAssertFalse(b.cells(ofType: 1).contains(Cell(c: 5, r: 4)))
+        XCTAssertFalse(b[Cell(c: 5, r: 4)].plain)
+    }
+
+    func testGooKeepsItsColourWhenTheBoardIsReRolled() {
+        let b = makeBoard()
+        let covered = b[Cell(c: 2, r: 2)]
+        covered.goo = true
+        let colour = covered.type
+        b.ensureMove()          // the layout has no pair, so every plain treasure gets re-rolled
+        XCTAssertEqual(covered.type, colour)
+    }
+
+    func testClearingNextToGooWipesItOffAndTheTreasureStays() {
+        let b = makeBoard()
+        let covered = b[Cell(c: 3, r: 3)]
+        covered.goo = true
+        let result = b.clear([Cell(c: 2, r: 3), Cell(c: 1, r: 3)])      // (2,3) touches (3,3)
+        XCTAssertEqual(result.cleaned.count, 1)
+        XCTAssertTrue(result.cleaned.first === covered)
+        XCTAssertFalse(covered.goo)
+        XCTAssertTrue(b.grid.joined().contains { $0 === covered }, "the treasure is not removed, only the goo")
+    }
+
+    func testDistantAndDiagonalGooIsLeftAlone() {
+        let b = makeBoard()
+        let diagonal = b[Cell(c: 2, r: 2)]; diagonal.goo = true      // diagonal to (1,1)
+        let far = b[Cell(c: 5, r: 5)]; far.goo = true
+        _ = b.clear([Cell(c: 1, r: 1)])
+        XCTAssertTrue(diagonal.goo)
+        XCTAssertTrue(far.goo)
+    }
+
+    func testBombBlastClearsGooCoveredTreasuresLikeAnyOther() {
+        let b = makeBoard()
+        let covered = b[Cell(c: 3, r: 3)]
+        covered.goo = true
+        b[Cell(c: 2, r: 2)].bomb = true
+        let result = b.detonate(at: Cell(c: 2, r: 2))
+        XCTAssertEqual(result.removed.count, 9)
+        XCTAssertFalse(b.grid.joined().contains { $0 === covered })
+    }
+
+    func testGooNeverCoversRubbleBombsOrKeys() {
+        let b = makeBoard()
+        b[Cell(c: 0, r: 0)].rock = true
+        b[Cell(c: 1, r: 0)].bomb = true
+        b[Cell(c: 2, r: 0)].key = true
+        for _ in 0..<10 { b.addGoo(count: 2) }
+        XCTAssertFalse(b[Cell(c: 0, r: 0)].goo || b[Cell(c: 1, r: 0)].goo || b[Cell(c: 2, r: 0)].goo)
+    }
+}

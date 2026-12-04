@@ -62,6 +62,7 @@ enum Palette {
     static let wood  = Tone(0xa8622f, 0x6e3b1a, 0xd99a5c)
     static let gold  = Tone(0xffc832, 0xc47f16, 0xfff4b8)
     static let stone = Tone(0x9b8f98, 0x625a66, 0xddd4da)
+    static let goo   = Tone(0x7fe07a, 0x3f9e4f, 0xe3ffd0)     // the slime boss's colour
     static let horn  = Tone(0xfff4dc, 0xd9c39a, 0xffffff)
     static let sweat = Tone(0x8fd3ff, 0x4f9fd6, 0xffffff)
 }
@@ -239,6 +240,7 @@ enum Art {
     static let itemTextures: [SKTexture] = (0..<5).map { t in
         centered(CGSize(width: itemSide, height: itemSide)) { drawItem($0, t, itemR) }
     }
+    static let gooTexture: SKTexture = centered(CGSize(width: itemSide, height: itemSide)) { drawGoo($0, itemR) }
     static let bombTexture: SKTexture = centered(CGSize(width: itemSide, height: itemSide)) { drawBomb($0, itemR) }
     static let keyTexture: SKTexture = centered(CGSize(width: itemSide, height: itemSide)) { drawKey($0, itemR) }
     static let rockTexture: SKTexture = centered(CGSize(width: itemSide, height: itemSide)) { drawRock($0, itemR) }
@@ -332,6 +334,24 @@ enum Art {
         }
         g.addPath(crack); g.setStrokeColor(Palette.ink.cgColor)
         g.setLineWidth(r * 0.08); g.setLineCap(.round); g.strokePath()
+    }
+
+    /// Slime boss goo: a glossy, see-through green blob with drips that sits on top of a treasure
+    static func drawGoo(_ g: CGContext, _ r: CGFloat) {
+        let blob = shape(r) { p in
+            p.move(-0.9, 0.1)
+            p.curve(-0.95, -0.7, -0.3, -0.95, 0.1, -0.9)
+            p.curve(0.8, -0.95, 1.0, -0.2, 0.9, 0.3)
+            p.curve(0.95, 0.65, 0.55, 0.7, 0.45, 0.62)
+            p.curve(0.42, 1.0, 0.18, 1.0, 0.15, 0.7)
+            p.curve(-0.2, 0.8, -0.35, 0.85, -0.45, 0.65)
+            p.curve(-0.8, 0.7, -0.95, 0.4, -0.9, 0.1)
+            p.close()
+        }
+        g.saveGState()
+        g.setAlpha(0.88)                       // you can still see what's underneath
+        cel(g, blob, Palette.goo, r: r, highlight: CGPoint(x: -0.4, y: -0.45))
+        g.restoreGState()
     }
 
     /// The power-up: a big golden key (y is down in drawing space), tilted a little so it reads as "a key"

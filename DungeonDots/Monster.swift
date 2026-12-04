@@ -28,9 +28,13 @@ struct MonsterSpec {
     var iris: UIColor
     var boss = false
     var weak = 0                // boss only: the treasure type that does 3x damage
+    /// What a classic (dot-board) boss does every few moves to get in the way. Never punishing.
+    enum Attack { case stomp, goo }
+    var attack = Attack.stomp
 
     static let all: [MonsterSpec] = [
-        MonsterSpec(name: "Gloop", material: .jelly, tone: Tone(0x7fe07a, 0x3f9e4f, 0xe3ffd0), iris: UIColor(hex: 0x1f8a9e)),
+        MonsterSpec(name: "Gloop", material: .jelly, tone: Tone(0x7fe07a, 0x3f9e4f, 0xe3ffd0), iris: UIColor(hex: 0x1f8a9e),
+                    attack: .goo),
         MonsterSpec(name: "Batty", wings: true, fangs: true, material: .fur, tone: Tone(0x9b7ff0, 0x5d43b5, 0xe6dcff), iris: UIColor(hex: 0xe0457b)),
         MonsterSpec(name: "Rocky", shape: .rock, material: .stone, tone: Tone(0xb3a79c, 0x766a61, 0xefe7df), iris: UIColor(hex: 0xf08a20)),
         MonsterSpec(name: "Boo", shape: .ghost, material: .spirit, tone: Tone(0xeef3ff, 0xaeb9df, 0xffffff), iris: UIColor(hex: 0x6c5ce7)),
