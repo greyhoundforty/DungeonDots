@@ -109,6 +109,7 @@ final class GameScene: SKScene {
     private var torches: [SKNode] = []
     private var drawnSize = CGSize.zero      // screen size the wall was last drawn for
     private var drawnBoard: CGFloat = 0      // board size the slab was last drawn for
+    private var drawnWorld: World?           // world the wall and slab were last drawn for (a new world = redraw)
 
     // MARK: - Setup
 
@@ -144,6 +145,8 @@ final class GameScene: SKScene {
             let t = makeTorch()
             torchLayer.addChild(t)
             torches.append(t)
+            // layout() may already have run (resizing the scene calls it) before the torches existed
+            tintTorch(t, World.forRoom(state.level, bossEvery: bossEvery))
         }
         startLevel(intro: false)    // build the board behind the start card
     }
@@ -195,13 +198,25 @@ final class GameScene: SKScene {
         // Redraw the wall and slab only when the screen size actually changed (rotation),
         // not every time a room starts — they're the biggest pictures in the game.
         let pad = cs * 0.18, slab = bs + pad * 2
-        if size != drawnSize {
+        // The look depends on the world too: beating a boss changes it, so the cache key is
+        // (screen size, world), not just the size.
+        let world = World.forRoom(state.level, bossEvery: bossEvery)
+        let worldChanged = world != drawnWorld
+        if size != drawnSize || worldChanged {
+            let previous = bgNode.texture, hadWorld = drawnWorld != nil
             drawnSize = size
-            bgNode.texture = Art.bricks(CGSize(width: W + 24, height: H + 24))   // extra edge for shaking
+            bgNode.texture = Art.bricks(CGSize(width: W + 24, height: H + 24), world: world)   // extra edge for shaking
+            backgroundColor = world.theme.mortar
+            // Gentle transition: the old wall sits on top for a moment and fades away.
+            if worldChanged, hadWorld, let previous { fadeOldWall(previous) }
         }
-        if bs != drawnBoard {
+        if bs != drawnBoard || worldChanged {
             drawnBoard = bs
-            boardNode.texture = Art.boardSlab(side: slab, cell: cs, pad: pad, n: N)
+            boardNode.texture = Art.boardSlab(side: slab, cell: cs, pad: pad, n: N, world: world)
+        }
+        if worldChanged {
+            drawnWorld = world
+            for t in torches { tintTorch(t, world) }
         }
         bgNode.size = CGSize(width: W + 24, height: H + 24)
         bgNode.position = CGPoint(x: -12, y: -12)
@@ -229,6 +244,23 @@ final class GameScene: SKScene {
         lineInk.lineWidth = cs * 0.26
         lineColor.lineWidth = cs * 0.15
         updateLine()
+    }
+
+    /// Lay the previous world's wall over the new one and fade it out (about a second), so the
+    /// new world arrives softly instead of popping in.
+    private func fadeOldWall(_ old: SKTexture) {
+        let ghost = SKSpriteNode(texture: old)
+        ghost.anchorPoint = .zero
+        ghost.size = CGSize(width: size.width + 24, height: size.height + 24)
+        ghost.zPosition = 1                       // above the new wall, still below everything else (child of bgNode)
+        bgNode.addChild(ghost)
+        ghost.run(.sequence([.fadeOut(withDuration: 1.1), .removeFromParent()]))
+    }
+
+    /// Swap a torch's flame and glow pictures to the world's colours.
+    private func tintTorch(_ t: SKNode, _ world: World) {
+        (t.childNode(withName: "glow") as? SKSpriteNode)?.texture = Art.glow(world)
+        (t.childNode(withName: "flame") as? SKSpriteNode)?.texture = Art.flame(world)
     }
 
     private var monsterScale: CGFloat { ms / MonsterArt.S * (spec.boss ? 1.15 : 1) }
@@ -925,7 +957,8 @@ final class GameScene: SKScene {
     /// Wall torch: warm additive glow + wooden handle + flickering flame
     private func makeTorch() -> SKNode {
         let t = SKNode()
-        let glow = SKSpriteNode(texture: Art.glow)
+        let glow = SKSpriteNode(texture: Art.glow(.dungeon))
+        glow.name = "glow"
         glow.blendMode = .add
         glow.position = CGPoint(x: 0, y: Art.torchS)
         glow.run(.repeatForever(.sequence([.fadeAlpha(to: 0.8, duration: 0.13), .fadeAlpha(to: 1, duration: 0.17)])))
@@ -933,7 +966,8 @@ final class GameScene: SKScene {
         let stick = SKSpriteNode(texture: Art.torchStick)
         stick.anchorPoint = Art.torchStickAnchor
         t.addChild(stick)
-        let flame = SKSpriteNode(texture: Art.flame)
+        let flame = SKSpriteNode(texture: Art.flame(.dungeon))
+        flame.name = "flame"
         flame.anchorPoint = Art.flameAnchor
         flame.run(.repeatForever(.sequence([
             .scaleX(to: 1.06, y: 0.93, duration: 0.08),
