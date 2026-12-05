@@ -278,10 +278,11 @@ enum MonsterArt {
     static func scaleDetails(_ g: CGContext, _ m: MonsterSpec) {
         g.saveGState()
         g.setFillColor(m.tone.light.withAlphaComponent(0.6).cgColor)
-        g.fillEllipse(in: CGRect(x: -0.5 * S, y: 0.28 * S, width: 1.0 * S, height: 0.5 * S))
+        // a slim plate (it used to be wider) so the 2nd plaster at 50% health lands beside it, not on it
+        g.fillEllipse(in: CGRect(x: -0.4 * S, y: 0.28 * S, width: 0.8 * S, height: 0.5 * S))
         g.setStrokeColor(m.tone.dark.withAlphaComponent(0.7).cgColor)
         g.setLineWidth(S * 0.03); g.setLineCap(.round)
-        for (y, half) in [(0.42, 0.4), (0.54, 0.44), (0.66, 0.36)] as [(CGFloat, CGFloat)] {
+        for (y, half) in [(0.42, 0.3), (0.54, 0.34), (0.66, 0.28)] as [(CGFloat, CGFloat)] {
             g.addPath(Art.shape(S) { p in p.move(-half, y); p.quad(0, y + 0.05, half, y) })
         }
         // little "U" scales on both flanks
@@ -809,12 +810,16 @@ final class MonsterNode: SKNode {
         let S = Self.S
         switch stage {
         case 1:
-            plaster(at: CGPoint(x: 0.5 * S, y: 0.68 * S), angle: -0.3)
+            // upper left: the top-right corner holds Rocky's moss tuft, and bosses' crowns sit near the middle
+            plaster(at: CGPoint(x: -0.6 * S, y: 0.54 * S), angle: 0.3)
         case 2:
-            plaster(at: CGPoint(x: -0.62 * S, y: -0.42 * S), angle: 0.4)
+            // lower right, diagonal from the first one (the lower left is where Gloop's drip and bubbles are)
+            plaster(at: CGPoint(x: 0.62 * S, y: -0.42 * S), angle: -0.4)
             face.texture = worried
         default:
-            // three gold stars orbiting above the head (an ellipse, so it looks 3D)
+            // three gold stars orbiting above the head (an ellipse, so it looks 3D). They circle higher
+            // when something sticks up there (a crown, horns or bat ears) so they don't sit on top of it.
+            let orbitY: CGFloat = (spec.boss || spec.horns) ? 1.42 : (spec.material == .fur ? 1.35 : 1.1)
             for i in 0..<3 {
                 let star = SKSpriteNode(texture: Art.starTexture)
                 star.color = Palette.gold.base
@@ -823,7 +828,7 @@ final class MonsterNode: SKNode {
                 let offset = CGFloat(i) / 3 * 2 * .pi
                 let spin = SKAction.customAction(withDuration: 1.6) { node, t in
                     let a = t / 1.6 * 2 * .pi + offset
-                    node.position = CGPoint(x: cos(a) * 0.6 * S, y: 1.1 * S + sin(a) * 0.16 * S)
+                    node.position = CGPoint(x: cos(a) * 0.6 * S, y: orbitY * S + sin(a) * 0.16 * S)
                     node.zRotation = a
                 }
                 star.run(.repeatForever(spin))

@@ -120,10 +120,18 @@ mise run build               # compile for the simulator (use this to verify cha
 mise run test                # unit tests for Board (XCTest, runs on the simulator)
 mise run sim                 # build, install, launch in the iPad simulator ($SIM_NAME)
 DEVICE=helio mise run device # build, install, launch on the paired iPad mini (unlock it first)
+mise run archive             # Release archive + App Store Connect .ipa in build/export (build number = timestamp)
+ASC_KEY_ID=… ASC_ISSUER_ID=… mise run upload   # archive, then upload to TestFlight with an App Store Connect API key
 mise run open                # open in Xcode
 mise run clean
 LABEL=after mise run contact # web monsters -> contact sheets in build/contact/ (needs python3 with playwright + pillow)
 ```
+
+**TestFlight (`dd-bol`):** needs a paid developer account, the app created in App Store Connect with bundle ID
+`dev.greyhoundforty.DungeonDots`, and an API key (App Store Connect > Users and Access > Integrations > Keys) saved as
+`~/.appstoreconnect/private_keys/AuthKey_<ASC_KEY_ID>.p8`. `mise run archive` stamps `CFBundleVersion` from
+`$BUILD_NUMBER` (default: the time), because every upload needs a higher number than the last. It is verified up to the
+exported `.ipa`; the upload step itself has not been run yet. `MARKETING_VERSION` in `project.yml` is the visible version.
 
 **Signing:** the Team ID lives in `mise.local.toml` (git-ignored, read by mise as `$DEVELOPMENT_TEAM`).
 `mise run gen` rewrites `Config/Local.xcconfig` from that value, so if the variable is missing the team
