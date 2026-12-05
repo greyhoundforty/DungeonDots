@@ -160,7 +160,7 @@ JavaScript syntax check: extract the `<script>` block and run `node --check`.
 | Feature | Native | Web |
 |---|---|---|
 | Anime-style monsters (big eyes, blush, ahoge, sweat drop) | ✅ | ✅ |
-| Monster materials (gel, stone, spirit, fur, plush, scales: `MonsterSpec.Material`; `DD_CLASSIC_ART=1` shows the old art) | ✅ | ❌ (`dd-5ms`) |
+| Monster materials (gel, stone, spirit, fur, plush, scales: `MonsterSpec.Material`; `DD_CLASSIC_ART=1` shows the old art) | ✅ | ✅ (`mat` on each `MONSTERS` entry) |
 | Hearts + damage stages | ✅ | ✅ |
 | Bonk feedback (floating -N number, white flash per hit) | ✅ | ❌ |
 | Mid-room save (closing the app keeps the grid, hp and moves) | ✅ | ❌ |
