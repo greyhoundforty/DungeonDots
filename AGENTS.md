@@ -153,6 +153,7 @@ JavaScript syntax check: extract the `<script>` block and run `node --check`.
 | Anime-style monsters (big eyes, blush, ahoge, sweat drop) | ✅ | ❌ older cartoon style |
 | Monster materials (gel, stone, spirit, fur, plush, scales: `MonsterSpec.Material`; `DD_CLASSIC_ART=1` shows the old art) | ✅ | ❌ |
 | Hearts + damage stages | ✅ | ✅ |
+| Bonk feedback (floating -N number, white flash per hit) | ✅ | ❌ |
 | Boss rooms (crown, weakness ×3, stomp rubble) | ✅ | ✅ |
 | iPad landscape layout | ✅ | ❌ portrait only |
 | Haptics | ✅ (iPhone) | ❌ |

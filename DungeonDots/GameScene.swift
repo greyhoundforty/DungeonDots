@@ -124,6 +124,7 @@ final class GameScene: SKScene {
     private var idle: TimeInterval = 0
     private var lastTime: TimeInterval = 0
     private var hint: [Cell]?
+    private var bonkLabels: [String: SKTexture] = [:]       // "-1" etc. drawn once, then reused for every hit
     private var lightMode = false              // this room is a light-puzzle boss
     private var bolts: [Int] = []              // how much damage each pair's beam does (adds up to maxHp)
     private var boltsFired = 0
@@ -809,6 +810,7 @@ final class GameScene: SKScene {
         m.setHealth(CGFloat(hp) / CGFloat(maxHp))      // bandages, worried face, dizzy stars, shrinking
         popEmptiedHearts()
         Synth.shared.hit()
+        floatNumber(for: dmg)
         let top = CGPoint(x: mx, y: my + ms * 0.2)
         if let beam {
             Synth.shared.zing()
@@ -825,6 +827,38 @@ final class GameScene: SKScene {
             burst(at: top, color: .white, count: 3)
         }
         if hp == 0 { win() }
+    }
+
+    /// A small "-1" / "-3" that pops up above the monster and floats away. Each hit lands a little to one side
+    /// so a rapid chain of bonks makes a fountain of numbers instead of one unreadable pile.
+    private func floatNumber(for damage: Int) {
+        let style = BonkStyle.make(damage: damage)
+        let key = "\(style.text)-\(Int(ms * style.scale))"
+        let texture: SKTexture
+        if let cached = bonkLabels[key] {
+            texture = cached
+        } else {
+            texture = Art.label(style.text, size: max(16, ms * CGFloat(style.scale)),
+                                fill: style.tone == .gold ? Palette.gold.light : .white, outline: 4)
+            bonkLabels[key] = texture
+        }
+        let n = SKSpriteNode(texture: texture)
+        let side: CGFloat = Bool.random() ? -1 : 1
+        n.position = CGPoint(x: mx + side * CGFloat.random(in: 0.3...0.6) * ms, y: my + ms * 0.65)
+        n.zPosition = 12
+        n.setScale(0.5)
+        fxLayer.addChild(n)
+        let pop = SKAction.scale(to: 1.15, duration: 0.09)
+        pop.timingMode = .easeOut
+        n.run(.sequence([
+            pop,
+            .group([
+                .moveBy(x: 0, y: ms * 0.55, duration: 0.7),
+                .sequence([.wait(forDuration: 0.3), .fadeOut(withDuration: 0.4)]),
+                .scale(to: 1, duration: 0.2),
+            ]),
+            .removeFromParent(),
+        ]))
     }
 
     private func win() {

@@ -588,12 +588,14 @@ final class MonsterNode: SKNode {
     private let face: SKSpriteNode
     private let hitFace: SKSpriteNode
     private let sweat = SKSpriteNode(texture: MonsterArt.sweat)
+    private let flashOverlay: SKSpriteNode      // a white copy of the body that flashes on every hit
 
     init(spec: MonsterSpec) {
         self.spec = spec
         face = SKSpriteNode(texture: MonsterArt.face(spec))
         hitFace = SKSpriteNode(texture: MonsterArt.hitFace(spec))
         worried = MonsterArt.worriedFace(spec)
+        flashOverlay = SKSpriteNode(texture: MonsterArt.body(spec))
         super.init()
         let S = Self.S
 
@@ -663,6 +665,10 @@ final class MonsterNode: SKNode {
         rig.addChild(hitFace)
         sweat.alpha = 0
         rig.addChild(sweat)
+        flashOverlay.color = .white             // blend factor 1 turns the whole picture into a white silhouette
+        flashOverlay.colorBlendFactor = 1
+        flashOverlay.alpha = 0
+        rig.addChild(flashOverlay)
 
         // idle: gentle bob, and a blink every few seconds
         let bobUp = SKAction.moveBy(x: 0, y: 5, duration: 1.4), bobDown = SKAction.moveBy(x: 0, y: -5, duration: 1.4)
@@ -700,6 +706,9 @@ final class MonsterNode: SKNode {
         run(.sequence([.wait(forDuration: 0.22), .run { [weak self] in
             self?.eyeGroup.isHidden = false; self?.face.isHidden = false; self?.hitFace.isHidden = true
         }]), withKey: "unhit")
+        flashOverlay.removeAllActions()          // a quick white flash: bright, then gone
+        flashOverlay.alpha = 0.7
+        flashOverlay.run(.fadeOut(withDuration: 0.16))
         sweat.removeAllActions()
         sweat.position = CGPoint(x: 0.76 * Self.S, y: 0.48 * Self.S)
         sweat.alpha = 1
