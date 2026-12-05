@@ -62,6 +62,11 @@ final class GameState {
     /// A new room: player one starts.
     func resetTurns() { turns.reset() }
 
+    /// Which of Dad's boards a parent has switched off in settings. Saved (`dd-boards-off`).
+    var boardSwitches: BoardSwitches {
+        didSet { boardSwitches.save() }
+    }
+
     /// Stickers he has found (one drops from every chest). Saved.
     var stickers: StickerBook {
         didSet { UserDefaults.standard.set(stickers.saved, forKey: Self.stickersKey) }
@@ -102,12 +107,18 @@ final class GameState {
         stickers = StickerBook(collected: Set(UserDefaults.standard.array(forKey: Self.stickersKey) as? [Int] ?? []))
         music = UserDefaults.standard.object(forKey: Self.musicKey) as? Bool ?? true
         monsterStyle = MonsterStyle.load()
+        boardSwitches = BoardSwitches.load()
         twoPlayer = UserDefaults.standard.bool(forKey: Self.twoPlayerKey)
         turns = TurnOrder(players: twoPlayer ? 2 : 1)     // (property observers don't run inside init)
         Synth.shared.musicEnabled = music
         Synth.shared.muted = muted      // (every property must be set before self is used)
         Haptics.enabled = haptics
         if level > 1 { buttonText = "Play room \(level)" }
+        #if DEBUG
+        // Debug only: launch with `-dd-settings YES` to open the parent settings card straight away, so it can be
+        // checked in a simulator without the 2-second long-press (the argument is read as a UserDefaults value).
+        showSettings = UserDefaults.standard.bool(forKey: "dd-settings")
+        #endif
     }
 
     /// Called by the scene whenever a new room is set up
