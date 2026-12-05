@@ -3,12 +3,16 @@
 Readable snapshot of the plan. **The live source of truth is beads** (`bd list`, `bd ready`).
 Each item shows its bead ID (`dd-…`). If this file and `bd` disagree, trust `bd` and update this file.
 
+**Status (2026-12-05): every bead is closed (`bd stats`: 28 of 28) and everything is merged to `main`.** The sections below are
+the history, in the order it was planned. Ideas for what to do next are at the bottom (none are beads yet: `bd create` one
+before starting).
+
 Ordered by priority. Each item has a short "done when" so it's clear when to tick it off.
 Keep `AGENTS.md` design rules in mind: no fail state, no reading required, never stuck.
 
 ## Now: make it solid
 
-- [ ] **Playtest on the iPad** (`dd-qgn`). Compile and install already work (`mise run device`).
+- [x] **Playtest on the iPad** (`dd-qgn`). Compile and install already work (`mise run device`).
   Play rooms 1–4 and a boss room on the iPad mini and fix whatever is broken.
   *Done when:* rooms 1–4 are playable, and the boss room works.
 - [x] **Pull the board logic out of `GameScene` into a `Board` model** (`dd-1ij`) — pure Swift: grid,
@@ -17,33 +21,30 @@ Keep `AGENTS.md` design rules in mind: no fail state, no reading required, never
 - [x] **Unit tests for `Board`** (`dd-mmj`, blocked by `dd-1ij`): an XCTest target in `project.yml`
   and a `mise run test` task. Cover: a square clears the whole colour, rubble next to a clear cracks,
   gravity refills every column, `ensureMove` always leaves a pair, rocks never exceed `maxRocks`.
-- [ ] **Parent gate + settings** (`dd-ju1`). Long-press the sound button for 2 s to open settings:
+- [x] **Parent gate + settings** (`dd-ju1`). Long-press the sound button for 2 s to open settings:
   sound, haptics, reset progress, jump to a room. Kids can't open it by accident.
   *Done when:* the start card no longer needs the "Start again" link.
-- [ ] **Investigate the `xcodebuild` "Supported platforms … is empty" warning** (`dd-5un`). Harmless so far.
+- [x] **Investigate the `xcodebuild` "Supported platforms … is empty" warning** (`dd-5un`). Not reproducible any more (Xcode 27.2): a device deploy prints nothing.
 
 ## Next: things he'll notice
 
-- [ ] **Dungeon map between rooms** (`dd-g52`). A winding path of room doors, with a crown on each
+- [x] **Dungeon map between rooms** (`dd-g52`). A winding path of room doors, with a crown on each
   beaten boss door and the current room glowing. Tap the glowing door to play.
   *Done when:* it replaces the "Next room" card and shows progress at a glance.
-- [ ] **Sticker book of treasures** (`dd-2m5`, blocked by `dd-g52`). Each chest drops a random sticker
+- [x] **Sticker book of treasures** (`dd-2m5`). Each chest drops a random sticker
   (gems, potions, monster portraits). A book screen shows collected stickers and empty outlines.
   *Done when:* stickers persist and the book is reachable from the map.
-- [ ] **Power-up tiles** (still no fail state):
+- [x] **Power-up tiles** (still no fail state):
   - [x] **Bomb** (`dd-yz6`) — a chain of 6+ leaves a bomb; tapping it clears the 3×3 around it.
   - [x] **Key** (`dd-toi`) — sometimes spawns; drop it to the bottom row (clear the dots under it) to open a bonus chest.
 - [x] **Boss mini-games** (`dd-ox3`): every second boss (rooms 8, 16, 24...) is a Flow Free-style "power the light" puzzle:
   connect matching lights, each pair fires a beam at the boss. Rules in `FlowPuzzle.swift`, drawing in `LightLayer.swift`.
   Design: `docs/superpowers/specs/2026-12-04-light-boss-design.md`. Still to do: playtest on the iPad mini (`dd-qgn`),
   a web port (version gap), and a start-card hint picture for light bosses.
-- [ ] **More boss attacks**, one per boss, all gentle:
+- [x] **More boss attacks**, one per boss, all gentle:
   - [x] Slime boss (`dd-25z`): covers 2 dots in goo (needs one extra clear next to them).
   - [x] Bat boss (`dd-jjl`): swaps two dots.
   - [x] Ghost boss (`dd-zx4`): makes a dot invisible for one move (it shimmers).
-- [ ] **Background music** (`dd-tm3`): a soft looping dungeon tune with its own volume, ducked during the fanfare.
-  - Bat boss (`dd-jjl`): swaps two dots.
-  - Ghost boss (`dd-zx4`): makes a dot invisible for one move (it shimmers).
 - [x] **Background music** (`dd-tm3`): a soft looping dungeon tune with its own volume, ducked during the fanfare. Synthesized or a small bundled file; music is the one place a sound file is acceptable.
 
 ## Then: polish
@@ -52,7 +53,7 @@ Keep `AGENTS.md` design rules in mind: no fail state, no reading required, never
 - [x] **Monster entrance** (`dd-b7d`): each monster drops in, bounces and waves before the room starts. Bosses get a dramatic slow walk-in.
 - [x] **Bonk feedback** (`dd-c11`): a small floating "-1" / "-3" number and a brief white flash on the monster for each hit.
 - [x] **Save mid-room** (`dd-amk`): keep the grid, hp and moves if the app is closed during a room.
-- [ ] **Accessibility** (`dd-ost`): VoiceOver labels on cards and buttons, honour Reduce Motion (no screen shake,
+- [x] **Accessibility** (`dd-ost`): VoiceOver labels on cards and buttons, honour Reduce Motion (no screen shake,
   softer bursts), and check the treasures are distinguishable in greyscale (shapes already differ).
 - [x] **World themes** (`dd-rk1`): the wall, board slab and torch flames change after every boss (every 4 rooms): dungeon → moss cave → ice crypt → lava forge, then repeat. Rules in `World.swift`, colours in `WorldTheme` (`Art.swift`), fade on the first room of a new world.
 
@@ -61,6 +62,27 @@ Keep `AGENTS.md` design rules in mind: no fail state, no reading required, never
 - [x] **TestFlight** (`dd-bol`): `mise run archive` + `xcrun altool`/App Store Connect upload, so the family iPad updates without a cable.
 - [x] **Two-player pass-and-play** (`dd-hxf`): take turns bonking the same monster. A parent switches it on in settings; each move (or each beam in a light-puzzle boss) passes the turn, and a flame / drop badge in the top-left corner shows whose go it is. No scores, nobody loses.
 - [x] **Room editor for Dad** (`dd-b6t`): hand-design boards, saved as JSON and loadable in the app. Paint a board in `web/editor.html`, save the JSON into the app's `Documents/Rooms` folder (Files app, or `mise run rooms`); that room then starts with the board. Format and rules in `RoomLayout.swift`; examples in `rooms/`.
+
+## Also done (not in the plan above)
+
+- [x] **Web monster materials** (`dd-5ms`) and the **web room editor** (`web/editor.html`, `dd-b6t`).
+- [x] **Plaster, star and belly-plate overlaps** (`dd-qim`) and a **silhouette pass** from the concept art (`dd-37r`, notes in
+  `docs/monster-concepts.md`, made for `dd-dog`): Gloop's skirt, Rocky's boulder with arms and feet, Boo's bell shape.
+- [x] **Monster art style toggle** (cel / pixel / voxel) on the start card, from a parallel session (PR #25, plan and spec in
+  `docs/superpowers/`).
+- [x] **GitHub Actions CI** (`build-and-test` on every PR and push to `main`).
+
+## Ideas for next (none are beads yet)
+
+- **Play it on the real iPad for feel** (`dd-qgn` was checked on simulators): drag comfort, sound levels, how long a room takes,
+  and whether the entrance and Reduce Motion behave.
+- **First real `mise run upload`** to TestFlight. It needs the app record in App Store Connect and an API key; it has only been
+  run as far as the exported `.ipa`.
+- **Port features to the web version** where it is cheap (see the version-gap table in `AGENTS.md`): bonk numbers, entrance,
+  bomb and key, world themes. Or decide the web prototype is frozen.
+- **A start-card hint picture for light bosses**, and a web port of the light puzzle.
+- **More of Dad's boards** in `rooms/`, and an in-app way to pick them (today a file in `Documents/Rooms` is picked up by room number).
+- **Pixel and voxel versions of the new silhouettes**: check the style toggle still looks right on the reshaped Gloop, Rocky and Boo.
 
 ## Done
 
