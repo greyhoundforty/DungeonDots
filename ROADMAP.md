@@ -82,7 +82,9 @@ Keep `AGENTS.md` design rules in mind: no fail state, no reading required, never
   bomb and key, world themes. Or decide the web prototype is frozen.
 - **A start-card hint picture for light bosses**, and a web port of the light puzzle.
 - **More of Dad's boards** in `rooms/`, and an in-app way to pick them (today a file in `Documents/Rooms` is picked up by room number).
-- **Pixel and voxel versions of the new silhouettes**: check the style toggle still looks right on the reshaped Gloop, Rocky and Boo.
+- [x] **Pixel and voxel versions of the new silhouettes** (`dd-bl1`): checked on the iPad mini 26.2 simulator for the boss versions of
+  Gloop (room 4), Rocky (20) and Boo (28); crown, eyes, blush and outline all survive the pixel and voxel conversion. Not checked:
+  the non-boss versions, damage stages at low hp, and iPad landscape.
 
 ## Done
 
