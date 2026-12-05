@@ -92,4 +92,22 @@ final class ExampleRoomsTests: XCTestCase {
             XCTAssertNoThrow(try RoomLayout.parse(Data(contentsOf: file), n: 6), file.lastPathComponent)
         }
     }
+
+    /// Design rule 3 (never stuck): every example board must already have a move on it, and none may claim a
+    /// light-puzzle boss room (those ignore boards), or the file would silently do nothing.
+    func testEveryExampleBoardHasAMoveAndUsesARealRoom() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        let loaded = RoomLayouts.entries(from: root.appendingPathComponent("rooms"), n: 6)
+        XCTAssertTrue(loaded.skipped.isEmpty, "skipped: \(loaded.skipped)")
+        XCTAssertGreaterThanOrEqual(loaded.entries.count, 7)
+        var rooms = Set<Int>()
+        for entry in loaded.entries {
+            let layout = entry.layout
+            XCTAssertTrue(rooms.insert(layout.room).inserted, "\(entry.file) reuses room \(layout.room)")
+            XCTAssertFalse(FlowPuzzle.isLightBoss(room: layout.room, bossEvery: 4), "\(entry.file) is a light-boss room")
+            let board = Board(n: 6, colors: RoomLayout.colours(forRoom: layout.room), maxRocks: 8)
+            XCTAssertTrue(board.restore(try layout.tiles(n: 6)), entry.file)
+            XCTAssertNotNil(board.findPair(), "\(entry.file) has no move on it")
+        }
+    }
 }

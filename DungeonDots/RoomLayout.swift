@@ -87,22 +87,40 @@ struct RoomLayout: Codable, Equatable {
 
 /// Dad's boards, read from a folder (the app's Documents/Rooms, which shows up in the Files app).
 enum RoomLayouts {
-    /// Every valid `*.json` layout in `folder`, by room number. Files that don't parse are skipped (and
-    /// named in `skipped`, so a typo is easy to find); if two files claim a room, the later file name wins.
-    static func load(from folder: URL, n: Int) -> (layouts: [Int: RoomLayout], skipped: [String]) {
+    /// A valid board and the file it came from (the file name is how a parent's on/off switch finds it)
+    struct Entry: Equatable {
+        var file: String
+        var layout: RoomLayout
+    }
+
+    /// Every valid `*.json` layout in `folder`, in file-name order, each with its file name. Files that don't
+    /// parse are skipped (and named in `skipped`, so a typo is easy to find). The settings list shows these.
+    static func entries(from folder: URL, n: Int) -> (entries: [Entry], skipped: [String]) {
         let files = ((try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [])
             .filter { $0.pathExtension.lowercased() == "json" }
             .sorted { $0.lastPathComponent < $1.lastPathComponent }
-        var layouts: [Int: RoomLayout] = [:]
+        var entries: [Entry] = []
         var skipped: [String] = []
         for file in files {
             guard let data = try? Data(contentsOf: file), let layout = try? RoomLayout.parse(data, n: n) else {
                 skipped.append(file.lastPathComponent)
                 continue
             }
-            layouts[layout.room] = layout
+            entries.append(Entry(file: file.lastPathComponent, layout: layout))
         }
-        return (layouts, skipped)
+        return (entries, skipped)
+    }
+
+    /// Every valid, switched-on layout in `folder`, by room number. If two files claim a room, the later file
+    /// name wins. A board in `disabled` (a parent switched it off) is left out BEFORE that choice, so turning
+    /// off the later file hands the room back to the earlier one.
+    static func load(from folder: URL, n: Int, disabled: Set<String> = []) -> (layouts: [Int: RoomLayout], skipped: [String]) {
+        let found = entries(from: folder, n: n)
+        var layouts: [Int: RoomLayout] = [:]
+        for entry in found.entries where !disabled.contains(entry.file) {
+            layouts[entry.layout.room] = entry.layout
+        }
+        return (layouts, found.skipped)
     }
 
     /// The app's Documents/Rooms folder
