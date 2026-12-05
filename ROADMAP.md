@@ -58,7 +58,7 @@ Keep `AGENTS.md` design rules in mind: no fail state, no reading required, never
 
 ## Later / maybe
 
-- [ ] **TestFlight** (`dd-bol`): `mise run archive` + `xcrun altool`/App Store Connect upload, so the family iPad updates without a cable.
+- [x] **TestFlight** (`dd-bol`): `mise run archive` + `xcrun altool`/App Store Connect upload, so the family iPad updates without a cable.
 - [ ] **Two-player pass-and-play** (`dd-hxf`): take turns bonking the same monster.
 - [ ] **Room editor for Dad** (`dd-b6t`): hand-design boards, saved as JSON and loadable in the app.
 
