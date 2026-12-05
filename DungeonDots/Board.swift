@@ -18,6 +18,8 @@ final class Tile {
     var rock = false
     var bomb = false        // a power-up: can't be chained, tap it to clear the 3x3 around it
     var key = false         // a power-up: can't be chained; drop it to the bottom row to open a bonus chest
+    /// Hidden by the ghost boss for one move: shown as a faint shimmer, but still an ordinary treasure.
+    var ghosted = false
     var goo = false         // covered in slime by the slime boss: keeps its colour, but can't be chained until a neighbour clears
     /// An ordinary treasure: the only kind that can be matched, re-coloured or turned to rubble
     var plain: Bool { !rock && !bomb && !key && !goo }
@@ -209,6 +211,49 @@ final class Board {
         let cells = (0..<n).map { Cell(c: $0, r: n - 1) }.filter { self[$0].key }
         guard !cells.isEmpty else { return nil }
         return remove(cells)
+    }
+
+    // MARK: - Bat boss swap
+
+    /// The bat boss swaps two ordinary treasures of different colours (they trade colours). Returns the two cells,
+    /// or nil if there is nothing to swap. Avoids the chain being dragged. Never leaves him stuck.
+    @discardableResult
+    func swapTwo(avoiding: [Cell] = []) -> (Cell, Cell)? {
+        var free: [Cell] = []
+        for c in 0..<n {
+            for r in 0..<n where grid[c][r].plain && !avoiding.contains(Cell(c: c, r: r)) { free.append(Cell(c: c, r: r)) }
+        }
+        free.shuffle()
+        guard let a = free.first, let b = free.first(where: { self[$0].type != self[a].type }) else { return nil }
+        let t = self[a].type
+        self[a].type = self[b].type
+        self[b].type = t
+        ensureMove()
+        return (a, b)
+    }
+
+    // MARK: - Ghost boss
+
+    /// The ghost boss hides up to `count` ordinary treasures for one move. They are still there (and still
+    /// chainable), just faint. Returns the cells hidden.
+    @discardableResult
+    func ghostify(count: Int, avoiding: [Cell] = []) -> [Cell] {
+        var free: [Cell] = []
+        for c in 0..<n {
+            for r in 0..<n where grid[c][r].plain && !grid[c][r].ghosted && !avoiding.contains(Cell(c: c, r: r)) { free.append(Cell(c: c, r: r)) }
+        }
+        free.shuffle()
+        let picked = Array(free.prefix(max(0, count)))
+        for cell in picked { self[cell].ghosted = true }
+        return picked
+    }
+
+    /// The move is over: everything the ghost hid comes back. Returns the tiles that were hidden.
+    @discardableResult
+    func revealGhosts() -> [Tile] {
+        let hidden = grid.joined().filter { $0.ghosted }
+        hidden.forEach { $0.ghosted = false }
+        return Array(hidden)
     }
 
     // MARK: - Slime boss goo
