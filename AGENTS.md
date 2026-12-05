@@ -71,6 +71,7 @@ RoomSave.swift        Pure save of a half-played room (grid, hp, moves, boss wea
                       Light-puzzle boss rooms aren't saved. Invalid or mismatched saves are ignored.
 Turns.swift           Pure two-player turn order (`TurnOrder`); `GameState.twoPlayer` (`dd-two`, parent settings) turns it on,
                       `GameScene.finishMove()` passes the turn, `TurnBadge` (flame = player one, drop = player two) shows it
+RoomLayout.swift      Pure format for Dad's hand-designed boards (JSON rows of `0-4 R B K`); `RoomLayouts.load` reads `Documents/Rooms/*.json`
 Board.swift           Pure rules, no SpriteKit: Tile grid, findPair, ensureMove, clear + gravity, rubble
 GameScene.swift       SKScene: layout (portrait / iPad landscape), touches → chain, clearing,
                       gravity, flyers → bonk(), hearts, boss stomp, effects
@@ -165,6 +166,16 @@ JavaScript syntax check: extract the `<script>` block and run `node --check`.
 - Audio uses the `.ambient` category, so it obeys the silent switch (a deliberate choice).
 - `UIRequiresFullScreen` is on, so the iPad has no split view.
 
+## Room editor (Dad's boards)
+
+A board is a small JSON file: `{ "name": "Heart", "room": 3, "rows": ["001100", ...] }` with six rows of six characters
+(`0`-`4` treasures, `R` rubble, `B` bomb, `K` key). The room named by `room` starts with that board; after the first
+move it refills randomly as usual. Make one by painting in `web/editor.html` (open it in a browser, no server) or by
+hand, then put it in the app's `Documents/Rooms` folder: the Files app shows it under "Dungeon Dots" (file sharing is on),
+or run `mise run rooms` (booted simulator, `SIM_UDID=...` for a specific one, `DEVICE=helio` for the paired iPad). Files in
+`rooms/` are examples and are checked by the unit tests. Bad files are skipped. Light-puzzle boss rooms ignore boards,
+and a saved half-played room (`dd-room`) wins over the board so closing the app never resets it.
+
 ## Version gaps (native vs web)
 
 | Feature | Native | Web |
@@ -174,6 +185,7 @@ JavaScript syntax check: extract the `<script>` block and run `node --check`.
 | Hearts + damage stages | ✅ | ✅ |
 | Bonk feedback (floating -N number, white flash per hit) | ✅ | ❌ |
 | Two-player pass-and-play (take turns, one move each; flame / drop badge) | ✅ | ❌ |
+| Custom boards (`Documents/Rooms/*.json`, made with `web/editor.html`) | ✅ | ❌ (editor only) |
 | Mid-room save (closing the app keeps the grid, hp and moves) | ✅ | ❌ |
 | Monster entrance (drop-in, bounce, wave; bosses walk in slowly) | ✅ | ❌ |
 | Boss rooms (crown, weakness ×3, stomp rubble) | ✅ | ✅ |

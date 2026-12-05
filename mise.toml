@@ -104,6 +104,20 @@ run = """
 xcrun altool --upload-app -f build/export/DungeonDots.ipa -t ios --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID"
 """
 
+[tasks.rooms]
+description = "Copy rooms/*.json (Dad's boards) into the app: the booted simulator (or SIM_UDID=...), or DEVICE=name for a paired iPad"
+run = """
+if [ -n "${DEVICE:-}" ]; then
+  for f in rooms/*.json; do
+    xcrun devicectl device copy to --device "$DEVICE" --domain-type appDataContainer --domain-identifier "$BUNDLE_ID" \
+      --source "$f" --destination "Documents/Rooms/$(basename "$f")"
+  done
+else
+  dest="$(xcrun simctl get_app_container "${SIM_UDID:-booted}" "$BUNDLE_ID" data)/Documents/Rooms"
+  mkdir -p "$dest" && cp rooms/*.json "$dest/" && echo "Copied to $dest"
+fi
+"""
+
 [tasks.contact]
 description = "Render all web-prototype monsters into contact sheets: LABEL=after mise run contact -> build/contact/"
 run = "python3 tools/contact_sheet.py --label \"${LABEL:-baseline}\""
