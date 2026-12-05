@@ -179,31 +179,43 @@ struct CardView: View {
     let onGo: () -> Void
     private let ink = Color(hex: 0x1a0f1f)
 
+    /// The card's contents (title, text, Play button, style picker).
+    private var content: some View {
+        VStack(spacing: 12) {
+            Text(state.cardTitle)
+                .font(.system(size: 44, weight: .black, design: .rounded))
+                .foregroundStyle(Color(hex: 0xc2410c))
+                .accessibilityAddTraits(.isHeader)
+            Text(state.cardBody)
+                .font(.system(size: 19, weight: .bold, design: .rounded))
+            Text(state.cardNote)
+                .font(.system(size: 16, weight: .semibold, design: .rounded))
+                .opacity(0.75)
+            Button {
+                Synth.shared.wake()
+                onGo()
+            } label: {
+                Text(state.buttonText)
+            }
+            .buttonStyle(ChunkyButtonStyle())
+            .padding(.top, 6)
+            MonsterStylePicker(state: state)        // pick how the monsters look (applies from the next one)
+                .padding(.top, 4)
+        }
+        .multilineTextAlignment(.center)
+        .foregroundStyle(ink)
+        .padding(26)
+    }
+
     var body: some View {
         ZStack {
             Color.black.opacity(0.5).ignoresSafeArea()
-            VStack(spacing: 12) {
-                Text(state.cardTitle)
-                    .font(.system(size: 44, weight: .black, design: .rounded))
-                    .foregroundStyle(Color(hex: 0xc2410c))
-                    .accessibilityAddTraits(.isHeader)
-                Text(state.cardBody)
-                    .font(.system(size: 19, weight: .bold, design: .rounded))
-                Text(state.cardNote)
-                    .font(.system(size: 16, weight: .semibold, design: .rounded))
-                    .opacity(0.75)
-                Button {
-                    Synth.shared.wake()
-                    onGo()
-                } label: {
-                    Text(state.buttonText)
-                }
-                .buttonStyle(ChunkyButtonStyle())
-                .padding(.top, 6)
+            // On a short screen (a phone on its side) the taller card wouldn't fit: ViewThatFits then falls
+            // back to a scrolling copy so the Play button can always be reached.
+            ViewThatFits(in: .vertical) {
+                content
+                ScrollView { content }.scrollBounceBehavior(.basedOnSize)
             }
-            .multilineTextAlignment(.center)
-            .foregroundStyle(ink)
-            .padding(26)
             .frame(maxWidth: 400)
             .background(
                 RoundedRectangle(cornerRadius: 26)

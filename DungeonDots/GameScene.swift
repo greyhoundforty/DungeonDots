@@ -377,7 +377,7 @@ final class GameScene: SKScene {
         monster?.removeFromParent()
         chest?.removeFromParent(); chest = nil
         bubble?.removeFromParent(); bubble = nil
-        let m = MonsterNode(spec: spec)
+        let m = MonsterNode(spec: spec, style: state.monsterStyle)
         monsterLayer.addChild(m)
         monster = m
         #if DEBUG
