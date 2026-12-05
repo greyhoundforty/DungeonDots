@@ -30,6 +30,9 @@ record any gap under "Version gaps" below.
 4. **Big, forgiving touch.** Cells are large, starting a chain accepts a touch anywhere in the cell,
    and extending it requires the finger near the dot's middle (`cellAt(strict:)`), so diagonal swipes don't misfire.
 5. **Juice on everything.** Every action gets a sound plus a visual (and a haptic on iPhone). Keep the reactions happy, never scary.
+   Respect Reduce Motion (`GameScene.reduceMotion`): no screen shake, smaller star bursts. New effects should check it.
+   Treasures must stay different by *shape*, not only colour (checked in greyscale); outlined headings need an
+   `.accessibilityLabel` so VoiceOver reads them once.
 6. **Gentle bosses.** Boss attacks get in the way but never punish: rubble is capped at `maxRocks` and always crackable.
 
 ## Code conventions

@@ -52,7 +52,7 @@ Keep `AGENTS.md` design rules in mind: no fail state, no reading required, never
 - [ ] **Monster entrance** (`dd-b7d`): each monster drops in, bounces and waves before the room starts. Bosses get a dramatic slow walk-in.
 - [x] **Bonk feedback** (`dd-c11`): a small floating "-1" / "-3" number and a brief white flash on the monster for each hit.
 - [ ] **Save mid-room** (`dd-amk`): keep the grid, hp and moves if the app is closed during a room.
-- [ ] **Accessibility** (`dd-ost`): VoiceOver labels on cards and buttons, honour Reduce Motion (no screen shake,
+- [x] **Accessibility** (`dd-ost`): VoiceOver labels on cards and buttons, honour Reduce Motion (no screen shake,
   softer bursts), and check the treasures are distinguishable in greyscale (shapes already differ).
 - [x] **World themes** (`dd-rk1`): the wall, board slab and torch flames change after every boss (every 4 rooms): dungeon → moss cave → ice crypt → lava forge, then repeat. Rules in `World.swift`, colours in `WorldTheme` (`Art.swift`), fade on the first room of a new world.
 

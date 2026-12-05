@@ -132,7 +132,8 @@ final class GameScene: SKScene {
     private var monster: MonsterNode?
     private var chest: SKNode?
     private var bubble: SKNode?
-    private var hp = 10, maxHp = 10
+    private var hp = 10 { didSet { updateHealthSummary() } }
+    private var maxHp = 10 { didSet { updateHealthSummary() } }
     private var shownHp: CGFloat = 10          // health bar slides toward hp smoothly
     private var won = false
     private var moves = 0
@@ -480,6 +481,7 @@ final class GameScene: SKScene {
         }
         heartsLeft = heartCount
         layoutHearts()
+        updateHealthSummary()
     }
 
     /// Lay the hearts out in a centred row that fits the space under the monster
@@ -1026,10 +1028,26 @@ final class GameScene: SKScene {
         s.run(.sequence([pop, .group([.scale(to: 1.3, duration: 1.4), .sequence([.wait(forDuration: 1.0), .fadeOut(withDuration: 0.4)])]), .removeFromParent()]))
     }
 
+    // MARK: - Accessibility
+
+    /// The system "Reduce Motion" switch (Settings > Accessibility > Motion)
+    static var reduceMotion: Bool { UIAccessibility.isReduceMotionEnabled }
+
+    /// Keep the text VoiceOver reads for the board in step with the monster's health.
+    private func updateHealthSummary() {
+        guard maxHp > 0 else { return }
+        let total = max(1, hearts.count)
+        let left = Int((Double(hp) / (Double(maxHp) / Double(total))).rounded(.up))
+        state.healthSummary = "Monster has \(min(left, total)) of \(total) hearts left"
+    }
+
     // MARK: - Effects
 
     /// Burst of little cel stars. They're white stars tinted to `color` (the ink outline stays dark).
-    private func burst(at p: CGPoint, color: UIColor, count: Int, power: CGFloat = 1) {
+    private func burst(at p: CGPoint, color: UIColor, count originalCount: Int, power originalPower: CGFloat = 1) {
+        // Reduce Motion: a few stars drifting gently instead of a big spray
+        let count = Self.reduceMotion ? max(2, originalCount / 3) : originalCount
+        let power = Self.reduceMotion ? min(originalPower, 1) * 0.5 : originalPower
         let e = SKEmitterNode()
         e.particleTexture = Art.starTexture
         e.particleBirthRate = 4000
@@ -1062,6 +1080,7 @@ final class GameScene: SKScene {
     }
 
     private func shake(_ duration: TimeInterval) {
+        guard !Self.reduceMotion else { return }      // Reduce Motion: the screen never jolts
         let steps = max(2, Int(duration / 0.04))
         var moves: [SKAction] = []
         for i in 0..<steps {
