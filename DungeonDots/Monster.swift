@@ -12,7 +12,7 @@ import SpriteKit
 // MARK: - Who's who
 
 struct MonsterSpec {
-    enum Shape { case blob, rock, ghost }
+    enum Shape { case blob, slime, rock, ghost }
 
     var name: String
     var shape: Shape = .blob
@@ -33,7 +33,7 @@ struct MonsterSpec {
     var attack = Attack.stomp
 
     static let all: [MonsterSpec] = [
-        MonsterSpec(name: "Gloop", material: .jelly, tone: Tone(0x7fe07a, 0x3f9e4f, 0xe3ffd0), iris: UIColor(hex: 0x1f8a9e),
+        MonsterSpec(name: "Gloop", shape: .slime, material: .jelly, tone: Tone(0x7fe07a, 0x3f9e4f, 0xe3ffd0), iris: UIColor(hex: 0x1f8a9e),
                     attack: .goo),
         MonsterSpec(name: "Batty", wings: true, fangs: true, material: .fur, tone: Tone(0x9b7ff0, 0x5d43b5, 0xe6dcff), iris: UIColor(hex: 0xe0457b),
                     attack: .swap),
@@ -90,16 +90,48 @@ enum MonsterArt {
     static func bodyPath(_ shape: MonsterSpec.Shape) -> CGPath {
         switch shape {
         case .rock:
-            return Art.roundRect(-0.9 * S, -0.78 * S, 1.8 * S, 1.55 * S, 0.38 * S)
-        case .ghost:
+            // A lumpy boulder: a loop of points, smoothed by curving through the midpoints between them.
+            // (It passes close to (0.88, -0.5), where the moss tuft sits, and keeps the face area clear.)
+            let pts: [(CGFloat, CGFloat)] = [(-0.9, 0.05), (-0.82, -0.5), (-0.45, -0.8), (0.05, -0.84), (0.55, -0.76),
+                                             (0.9, -0.48), (0.95, 0.05), (0.88, 0.5), (0.5, 0.78), (-0.1, 0.8), (-0.62, 0.74), (-0.92, 0.45)]
             return Art.shape(S) { p in
-                p.move(-0.82, 0.75); p.line(-0.82, -0.05)
-                p.arc(0, -0.05, 0.82, .pi, 2 * .pi)          // dome over the top
-                p.line(0.82, 0.75)
-                for i in 0..<4 {                              // wavy ghost hem
-                    let x1 = 0.82 - (CGFloat(i) + 0.5) * 0.41, x2 = 0.82 - (CGFloat(i) + 1) * 0.41
-                    p.quad(x1, 0.98, x2, 0.75)
+                func mid(_ i: Int) -> (CGFloat, CGFloat) {
+                    let a = pts[i % pts.count], b = pts[(i + 1) % pts.count]
+                    return ((a.0 + b.0) / 2, (a.1 + b.1) / 2)
                 }
+                let m0 = mid(pts.count - 1)
+                p.move(m0.0, m0.1)
+                for i in 0..<pts.count {
+                    let c = pts[i], m = mid(i)
+                    p.quad(c.0, c.1, m.0, m.1)
+                }
+                p.close()
+            }
+        case .ghost:
+            // Bell-shaped: a round dome, sides that flare a little towards a wavy hem
+            return Art.shape(S) { p in
+                p.move(-0.92, 0.78)
+                p.curve(-0.86, 0.45, -0.82, 0.2, -0.82, -0.05)
+                p.arc(0, -0.05, 0.82, .pi, 2 * .pi)          // dome over the top
+                p.curve(0.82, 0.2, 0.86, 0.45, 0.92, 0.78)
+                for i in 0..<4 {                              // wavy ghost hem
+                    let x1 = 0.92 - (CGFloat(i) + 0.5) * 0.46, x2 = 0.92 - (CGFloat(i) + 1) * 0.46
+                    p.quad(x1, 1.0, x2, 0.78)
+                }
+                p.close()
+            }
+        case .slime:
+            // Gloop: the usual dome, but the jelly pools into a wide skirt with five scalloped drips
+            return Art.shape(S) { p in
+                p.move(-0.95, 0.62)
+                p.curve(-1, -0.45, -0.45, -0.9, 0, -0.9)
+                p.curve(0.45, -0.9, 1, -0.45, 0.95, 0.62)
+                p.quad(1.08, 0.7, 1.12, 0.86)                 // flares out where it meets the floor
+                for i in 0..<5 {                              // scalloped hem, right to left
+                    let x1 = 1.12 - (CGFloat(i) + 0.5) * 0.448, x2 = 1.12 - (CGFloat(i) + 1) * 0.448
+                    p.quad(x1, 1.06, x2, 0.86)
+                }
+                p.quad(-1.08, 0.7, -0.95, 0.62)
                 p.close()
             }
         case .blob:
@@ -137,6 +169,31 @@ enum MonsterArt {
     private static let mossTone = Tone(0x7bc255, 0x3f7d33, 0xc8f2a0)
     private static let crystalTone = Tone(0x7fd6ff, 0x3f8fc4, 0xe0f6ff)
 
+    /// An ellipse at (x, y) in units of S, tilted by `angle` (radians): little arms, feet and nubs.
+    static func tiltedBlob(_ x: CGFloat, _ y: CGFloat, _ rx: CGFloat, _ ry: CGFloat, _ angle: CGFloat) -> CGPath {
+        var t = CGAffineTransform(translationX: x * S, y: y * S).rotated(by: angle)
+        let e = CGPath(ellipseIn: CGRect(x: -rx * S, y: -ry * S, width: 2 * rx * S, height: 2 * ry * S), transform: nil)
+        return e.copy(using: &t) ?? e
+    }
+
+    /// Rocky's stubby arms and feet (drawn before the body, so its outline hides where they join).
+    static func stoneLimbs(_ g: CGContext, _ m: MonsterSpec) {
+        for sd: CGFloat in [-1, 1] {
+            Art.cel(g, tiltedBlob(sd * 0.98, 0.3, 0.2, 0.3, sd * 0.35), m.tone, r: S * 0.3, highlight: CGPoint(x: -0.1, y: -0.1),
+                    shadow: 0.2, line: 0.3)                                              // arm
+            Art.cel(g, tiltedBlob(sd * 0.42, 0.86, 0.3, 0.17, 0), m.tone, r: S * 0.3, highlight: CGPoint(x: -0.1, y: -0.1),
+                    shadow: 0.2, line: 0.3)                                              // foot
+        }
+    }
+
+    /// Boo's tiny arm nubs, held out a little from the sides.
+    static func spiritArms(_ g: CGContext, _ m: MonsterSpec) {
+        for sd: CGFloat in [-1, 1] {
+            Art.cel(g, tiltedBlob(sd * 0.9, 0.28, 0.16, 0.27, sd * 0.5), m.tone, r: S * 0.3, highlight: CGPoint(x: -0.1, y: -0.1),
+                    shadow: 0.2, line: 0.3)
+        }
+    }
+
     /// A cluster of crystals behind the left shoulder plus one growing sideways out of the
     /// lower right (drawn before the body, so its outline hides their roots). Wide bases and
     /// a bright tone keep them reading as crystals, not horns.
@@ -156,6 +213,7 @@ enum MonsterArt {
     /// Top facet, strata lines and a moss tuft.
     static func stoneDetails(_ g: CGContext, _ m: MonsterSpec) {
         g.saveGState()
+        g.addPath(bodyPath(.rock)); g.clip()          // the boulder is lumpy now, so keep the marks inside it
         // pale facet on the top face, as if the stone were chiselled flat there
         g.addPath(Art.poly(S, [(-0.45, -0.7), (0.35, -0.73), (0.55, -0.58), (-0.1, -0.48)]))
         g.setFillColor(m.tone.light.withAlphaComponent(0.45).cgColor)
@@ -208,6 +266,12 @@ enum MonsterArt {
         // inner glow: a cool see-through oval behind where the face goes
         g.setFillColor(UIColor(hex: 0xbfe6ff, alpha: 0.5).cgColor)
         g.fillEllipse(in: CGRect(x: -0.6 * S, y: -0.4 * S, width: 1.2 * S, height: 1.0 * S))
+        // the glow is strongest low down: a cool oval at the hem, kept inside the body
+        g.saveGState()
+        g.addPath(bodyPath(.ghost)); g.clip()
+        g.setFillColor(UIColor(hex: 0x9fd8ff, alpha: 0.4).cgColor)
+        g.fillEllipse(in: CGRect(x: -0.75 * S, y: 0.5 * S, width: 1.5 * S, height: 0.5 * S))
+        g.restoreGState()
         // cloth folds running down to the hem
         g.setStrokeColor(m.tone.dark.withAlphaComponent(0.85).cgColor)
         g.setLineWidth(S * 0.035); g.setLineCap(.round)
@@ -295,17 +359,6 @@ enum MonsterArt {
         g.restoreGState()
     }
 
-    /// A drip hanging off the bottom-left edge. Drawn BEFORE the body so the body outline covers its top.
-    static func jellyDrip(_ g: CGContext, _ m: MonsterSpec) {
-        let drip = Art.shape(S) { p in
-            p.move(-1.0, 0.58)
-            p.quad(-1.18, 0.92, -1.0, 1.04)      // down the outside edge to a rounded tip
-            p.quad(-0.82, 0.94, -0.86, 0.62)     // and back up into the body
-            p.close()
-        }
-        Art.cel(g, drip, m.tone, r: S * 0.12, highlight: CGPoint(x: -0.2, y: 0.1), shadow: 0.2, line: 0.4)
-    }
-
     /// Inner core, base meniscus, bubbles and a pin-prick glint, all kept inside the body outline.
     static func jellyDetails(_ g: CGContext, _ m: MonsterSpec) {
         g.saveGState()
@@ -342,7 +395,8 @@ enum MonsterArt {
             }
             let mat = classicArt ? Material.flat : m.material
             // pieces that stick out are drawn BEFORE the body, so the body outline covers their roots
-            if mat == .jelly { jellyDrip(g, m) }
+            if mat == .stone { stoneLimbs(g, m) }
+            if mat == .spirit { spiritArms(g, m) }
             if mat == .stone { stoneCrystals(g) }
             if mat == .spirit { spiritAura(g, m) }
             if mat == .fur { furEars(g, m) }
@@ -359,8 +413,11 @@ enum MonsterArt {
             case .flat: break
             }
             if m.shape == .rock {
-                let crack = Art.shape(S) { p in p.move(0.45, -0.78); p.line(0.35, -0.5); p.line(0.5, -0.35) }
-                g.addPath(crack); g.setStrokeColor(Palette.ink.cgColor); g.setLineWidth(S * 0.05)
+                let crack = Art.shape(S) { p in
+                    p.move(0.45, -0.78); p.line(0.35, -0.5); p.line(0.5, -0.35)
+                    p.move(-0.62, 0.68); p.line(-0.52, 0.56); p.line(-0.64, 0.47)   // a short one low on the left
+                }
+                g.addPath(crack); g.setStrokeColor(Palette.ink.cgColor); g.setLineWidth(S * 0.055)
                 g.setLineCap(.round); g.strokePath()
             }
             // anime blush: soft pink oval + three little hatch strokes
