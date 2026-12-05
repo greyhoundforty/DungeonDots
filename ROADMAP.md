@@ -83,7 +83,9 @@ Keep `AGENTS.md` design rules in mind: no fail state, no reading required, never
 - [x] **A start-card hint picture for light bosses** (`dd-365`): the card before room 8, 16, ... shows a finger dragging a line between two
   gems (`LightHint.swift`) with wording that fits the light puzzle. Static under Reduce Motion. The web port of the light puzzle is dropped
   (web is frozen, `dd-bal`). Not checked: iPhone, landscape, Reduce Motion on a device, VoiceOver, the real iPad.
-- **More of Dad's boards** in `rooms/`, and an in-app way to pick them (today a file in `Documents/Rooms` is picked up by room number).
+- [x] **More of Dad's boards and an in-app way to pick them** (`dd-cli`): six new example boards in `rooms/` (rooms 1, 2, 4, 5, 6, 7) and a
+  "Dad's boards" row in parent settings with an on/off switch per board (`BoardSwitches.swift`, `dd-boards-off`). Not checked: tapping a
+  tile on a simulator (no tap tool), iPhone portrait, iPad landscape, VoiceOver, or on the real iPad.
 - [x] **Pixel and voxel versions of the new silhouettes** (`dd-bl1`): checked on the iPad mini 26.2 simulator for the boss versions of
   Gloop (room 4), Rocky (20) and Boo (28); crown, eyes, blush and outline all survive the pixel and voxel conversion. Not checked:
   the non-boss versions, damage stages at low hp, and iPad landscape.

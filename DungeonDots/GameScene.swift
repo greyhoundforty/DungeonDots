@@ -90,7 +90,8 @@ final class GameScene: SKScene {
     let state: GameState
 
     // Rules you might want to tweak
-    let N = 6                    // board is N x N
+    static let boardSize = 6     // board is N x N (static so SwiftUI settings can draw board previews)
+    let N = GameScene.boardSize
     static let bossEvery = 4     // every 4th room is a boss (static so the settings board list can spot light-boss rooms)
     let bossEvery = GameScene.bossEvery
     let stompEvery = 3           // a boss stomps after every 3rd move
@@ -364,7 +365,9 @@ final class GameScene: SKScene {
         if !resumed {
             RoomSave.clear()
             // Dad's hand-designed board for this room, if there is one (see RoomLayout)
-            if !lightMode, let layout = RoomLayouts.load(from: RoomLayouts.folder, n: N).layouts[room],
+            // (a board a parent switched off in settings is skipped, so the room fills randomly as usual)
+            if !lightMode,
+               let layout = RoomLayouts.load(from: RoomLayouts.folder, n: N, disabled: state.boardSwitches.disabled).layouts[room],
                let tiles = try? layout.tiles(n: N) {
                 board.restore(tiles)
             }

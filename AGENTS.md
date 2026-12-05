@@ -67,13 +67,16 @@ LightLayer.swift      SKNode that draws that puzzle (gems, glowing paths, hint t
 LightHint.swift       The start-card picture before a light boss: pure `LightHintPlan` (route + timing, unit tested) and
                       `LightHintView` (SwiftUI: a finger drags a line between two gems; static under Reduce Motion)
 GameState.swift       @Observable state shared by SwiftUI and the scene; saved in UserDefaults
-                      (dd-level, dd-muted, dd-haptics, dd-stickers, dd-music, dd-room, dd-two, dd-monsterstyle)
+                      (dd-level, dd-muted, dd-haptics, dd-stickers, dd-music, dd-room, dd-two, dd-monsterstyle, dd-boards-off)
 RoomSave.swift        Pure save of a half-played room (grid, hp, moves, boss weakness as JSON in `dd-room`); `GameScene` writes it
                       once the board settles after a change, resumes it on launch / Play, clears it on a fresh start or a win.
                       Light-puzzle boss rooms aren't saved. Invalid or mismatched saves are ignored.
 Turns.swift           Pure two-player turn order (`TurnOrder`); `GameState.twoPlayer` (`dd-two`, parent settings) turns it on,
                       `GameScene.finishMove()` passes the turn, `TurnBadge` (flame = player one, drop = player two) shows it
-RoomLayout.swift      Pure format for Dad's hand-designed boards (JSON rows of `0-4 R B K`); `RoomLayouts.load` reads `Documents/Rooms/*.json`
+BoardSwitches.swift   Pure: which of Dad's boards a parent switched off (`dd-boards-off`, file names; none saved = all on) and
+                      `RoomLayout.preview` (the board as picture cells). `BoardPickerRow` in settings draws them.
+RoomLayout.swift      Pure format for Dad's hand-designed boards (JSON rows of `0-4 R B K`); `RoomLayouts.entries` lists them with file
+                      names and `RoomLayouts.load(disabled:)` reads `Documents/Rooms/*.json`
 Board.swift           Pure rules, no SpriteKit: Tile grid, findPair, ensureMove, clear + gravity, rubble
 GameScene.swift       SKScene: layout (portrait / iPad landscape), touches → chain, clearing,
                       gravity, flyers → bonk(), hearts, boss stomp, effects
@@ -185,7 +188,8 @@ JavaScript syntax check: extract the `<script>` block and run `node --check`.
   start on a hand-driven mini; an iPad Pro simulator ran the tests fine.
 - **The app can crash at launch in the simulator** with an `AudioUnitInitialize` RPC timeout (audio engine start-up). Relaunch.
 - **Debug launch switches:** `-dd-level N` (jump to room N), `-dd-two YES` (two players), `SIMCTL_CHILD_DD_HP=0.2` (start the
-  room at 20% health, to see the damage stages), `DD_CLASSIC_ART=1` (the old flat monsters). Example:
+  room at 20% health, to see the damage stages), `DD_CLASSIC_ART=1` (the old flat monsters), `-dd-settings YES` (open parent settings at launch, debug builds only),
+  `-dd-boards-off "(heart.json,crown.json)"` (switch boards off). Example:
   `SIMCTL_CHILD_DD_HP=0.2 xcrun simctl launch <udid> dev.greyhoundforty.DungeonDots -dd-level 12`.
 - **Contact sheets** (`mise run contact`) need `uv run --with playwright python -m playwright install chromium` once.
 - macOS `sed -i` needs an empty suffix (`sed -i '' …`); for multi-line edits a small Python script is safer.
@@ -200,9 +204,15 @@ A board is a small JSON file: `{ "name": "Heart", "room": 3, "rows": ["001100", 
 (`0`-`4` treasures, `R` rubble, `B` bomb, `K` key). The room named by `room` starts with that board; after the first
 move it refills randomly as usual. Make one by painting in `web/editor.html` (open it in a browser, no server) or by
 hand, then put it in the app's `Documents/Rooms` folder: the Files app shows it under "Dungeon Dots" (file sharing is on),
-or run `mise run rooms` (booted simulator, `SIM_UDID=...` for a specific one, `DEVICE=helio` for the paired iPad). Files in
-`rooms/` are examples and are checked by the unit tests. Bad files are skipped. Light-puzzle boss rooms ignore boards,
+or run `mise run rooms` (booted simulator, `SIM_UDID=...` for a specific one, `DEVICE=helio` for the paired iPad). The files in
+`rooms/` are seven examples (rooms 1-7 except the light-boss room 8); the unit tests check that each one loads, has a move
+and doesn't claim a light-boss room. Bad files are skipped. Light-puzzle boss rooms ignore boards,
 and a saved half-played room (`dd-room`) wins over the board so closing the app never resets it.
+
+**Picking boards in the app:** parent settings (hold the sound button 2 s) shows "Dad's boards": a sideways row of little
+pictures, one per valid file. Tap one to switch it off (dimmed, "Off") or back on. Off means that room fills randomly again;
+the file is not deleted. Switches are saved by file name in `dd-boards-off`, so a new board is on by default. If two files claim
+a room, the later file name wins, and switching it off hands the room to the earlier one.
 
 ## Version gaps (native vs web)
 
@@ -214,6 +224,7 @@ and a saved half-played room (`dd-room`) wins over the board so closing the app 
 | Bonk feedback (floating -N number, white flash per hit) | ✅ | ❌ |
 | Two-player pass-and-play (take turns, one move each; flame / drop badge) | ✅ | ❌ |
 | Custom boards (`Documents/Rooms/*.json`, made with `web/editor.html`) | ✅ | ❌ (editor only) |
+| Switching Dad's boards on/off in parent settings (pictures, `dd-boards-off`) | ✅ | ❌ |
 | Mid-room save (closing the app keeps the grid, hp and moves) | ✅ | ❌ |
 | Monster entrance (drop-in, bounce, wave; bosses walk in slowly) | ✅ | ❌ |
 | Boss rooms (crown, weakness ×3, stomp rubble) | ✅ | ✅ |
@@ -231,9 +242,10 @@ and a saved half-played room (`dd-room`) wins over the board so closing the app 
 
 - **Tasks live in beads (`bd`)**, prefix `dd-`. Don't keep TODO lists in markdown. `ROADMAP.md` is a
   readable snapshot with bead IDs, so check `bd` for the live state.
-- **Right now the backlog is empty:** all 28 beads are closed, and the beads database was pushed to the Dolt remote on
-  2026-12-05 (`bd dolt push`). "Ideas for next" at the bottom of `ROADMAP.md` lists what could come next; make a bead
-  (`bd create`) before starting one.
+- **Backlog:** run `bd ready`. The 28 original beads, `dd-bl1` (style check) and `dd-cli` (board picker) are closed; the
+  2026-12-05 follow-ups `dd-7jb`, `dd-dkv`, `dd-365` and `dd-bal` are open. The beads database was last pushed to the Dolt
+  remote on 2026-12-05 (`bd dolt push`). "Ideas for next" at the bottom of `ROADMAP.md` lists what could come next; make a
+  bead (`bd create`) before starting one.
 - **Start:** `bd prime`, then `bd ready`. Claim work with `bd update <id> --claim`, finish with `bd close <id> --reason "…"`.
 - **Git:** `origin` is `git@github.com:greyhoundforty/DungeonDots.git`, default branch `main`. Beads syncs through a Dolt remote
   on that git remote (`refs/dolt/data`, pushed with `bd dolt push`). Sessions work in `.claude/worktrees/<name>`; the main
