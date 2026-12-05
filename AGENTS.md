@@ -123,7 +123,7 @@ stars and tears. Hearts: 5 for normal monsters, 7 for bosses, draining via a cro
 mise install                 # xcodegen
 mise run gen                 # write Config/Local.xcconfig from $DEVELOPMENT_TEAM + generate project
 mise run build               # compile for the simulator (use this to verify changes)
-mise run test                # unit tests for Board (XCTest, runs on the simulator)
+mise run test                # all unit tests (XCTest, on the simulator named in $SIM_NAME)
 mise run sim                 # build, install, launch in the iPad simulator ($SIM_NAME)
 DEVICE=helio mise run device # build, install, launch on the paired iPad mini (unlock it first)
 mise run archive             # Release archive + App Store Connect .ipa in build/export (build number = timestamp)
@@ -144,7 +144,8 @@ exported `.ipa`; the upload step itself has not been run yet. `MARKETING_VERSION
 is blank and device signing fails. Don't hard-code the Team ID anywhere that's committed.
 `DEVICE` is a name from `xcrun devicectl list devices` (this Mac: `helio`, an iPad mini A17 Pro).
 
-`mise run test` runs `DungeonDotsTests/BoardTests.swift` against the pure rules in `Board.swift`.
+`mise run test` runs everything in `DungeonDotsTests/` (over 100 tests) against the pure rules: `Board`, stickers, music,
+turn order, room save and layouts, entrance timing, monster styles and so on. Every new pure rule gets a test file there.
 
 To check the web version, open `web/index.html` in a browser (it needs no server). A quick
 JavaScript syntax check: extract the `<script>` block and run `node --check`.
@@ -159,17 +160,35 @@ JavaScript syntax check: extract the `<script>` block and run `node --check`.
 
 ## Known state and gotchas
 
-- **The native app builds, installs and launches on the iPad mini** (`DEVICE=helio mise run device`,
-  Xcode 27.2, 2026-12-04). The first build needed no code changes. Gameplay on the device is
-  **not yet verified** (`dd-qgn`). Until it is, treat the rules as unproven.
+- **Status (2026-12-05):** every bead is closed and merged to `main`; CI is green. The game has been played to a win on the
+  iPad mini and iPhone 17 simulators (portrait and iPad landscape) and installs on the paired iPad mini. A hands-on playtest
+  on the real iPad for *feel* is still worth doing (see "Ideas for next" in `ROADMAP.md`).
 - A launch fails with "device was not, or could not be, unlocked" if the iPad is locked. Unlock it
   and rerun, or just retry the `devicectl … launch` step.
-- `xcodebuild` prints "Supported platforms for the buildables in the current scheme is empty" on
-  every device deploy (`dd-5un`). The deploy still succeeds.
 - `SKCropNode` is used for the eye irises and the heart fill. Masks use alpha.
 - The particle stars are white with an ink outline and are tinted by `particleColorBlendFactor = 1`.
 - Audio uses the `.ambient` category, so it obeys the silent switch (a deliberate choice).
-- `UIRequiresFullScreen` is on, so the iPad has no split view.
+- `UIRequiresFullScreen` is on, so the iPad has no split view. `UIFileSharingEnabled` is on, for `Documents/Rooms`.
+- SpriteKit: setting `size` on a scaled `SKSpriteNode` stores a size/scale pair, so size a sprite only while its scale is 1.
+
+**Things that trip up a fresh machine or worktree**
+
+- **mise asks to trust `mise.toml` in every new worktree** (and `mise run …` blocks on the prompt). Answer it, or run `mise trust`.
+- **The Xcode project is generated and goes stale when you switch branches.** If a build says "Build input file cannot be
+  found" for a file that no longer exists, run `xcodegen generate` (or `mise run gen`).
+- **More than one simulator may be booted** (e.g. two iPad minis on different iOS versions), so `booted` is ambiguous. Use an
+  explicit UDID: `xcodebuild … -destination id=<udid>`, `SIM_UDID=<udid> mise run rooms`. The unit-test runner once failed to
+  start on a hand-driven mini; an iPad Pro simulator ran the tests fine.
+- **The app can crash at launch in the simulator** with an `AudioUnitInitialize` RPC timeout (audio engine start-up). Relaunch.
+- **Debug launch switches:** `-dd-level N` (jump to room N), `-dd-two YES` (two players), `SIMCTL_CHILD_DD_HP=0.2` (start the
+  room at 20% health, to see the damage stages), `DD_CLASSIC_ART=1` (the old flat monsters). Example:
+  `SIMCTL_CHILD_DD_HP=0.2 xcrun simctl launch <udid> dev.greyhoundforty.DungeonDots -dd-level 12`.
+- **Contact sheets** (`mise run contact`) need `uv run --with playwright python -m playwright install chromium` once.
+- macOS `sed -i` needs an empty suffix (`sed -i '' …`); for multi-line edits a small Python script is safer.
+- **CI** (`.github/workflows/ci.yml`, required check `build-and-test`, macOS 15) runs on every PR and push to `main`. A newer push
+  cancels the older run on the same ref, so a "cancelled" run on `main` is not a failure; look at the latest one.
+- The first `mise run archive` or `mise run device` may create signing certificates or profiles on the developer account
+  (`-allowProvisioningUpdates`).
 
 ## Room editor (Dad's boards)
 
@@ -208,17 +227,31 @@ and a saved half-played room (`dd-room`) wins over the board so closing the app 
 
 - **Tasks live in beads (`bd`)**, prefix `dd-`. Don't keep TODO lists in markdown. `ROADMAP.md` is a
   readable snapshot with bead IDs, so check `bd` for the live state.
-- **Start:** `bd prime`, then `bd ready`. Claim work with `bd update <id> --claim`, finish with `bd close <id>`.
-- **Git:** `origin` is `git@github.com:greyhoundforty/DungeonDots.git`. Beads syncs through a Dolt remote
-  on that git remote (`bd dolt push`). Nothing has been pushed yet. The one local commit (`af69def`,
-  "bd init") holds the beads files and the beads blocks in this file.
-- **Profile:** conservative. Don't commit, push or sync unless the user asks. Report the exact commands instead.
+- **Right now the backlog is empty:** all 28 beads are closed, and the beads database was pushed to the Dolt remote on
+  2026-12-05 (`bd dolt push`). "Ideas for next" at the bottom of `ROADMAP.md` lists what could come next; make a bead
+  (`bd create`) before starting one.
+- **Start:** `bd prime`, then `bd ready`. Claim work with `bd update <id> --claim`, finish with `bd close <id> --reason "…"`.
+- **Git:** `origin` is `git@github.com:greyhoundforty/DungeonDots.git`, default branch `main`. Beads syncs through a Dolt remote
+  on that git remote (`refs/dolt/data`, pushed with `bd dolt push`). Sessions work in `.claude/worktrees/<name>`; the main
+  checkout at `~/orca/projects/DungeonDots` can fall behind, so `git pull --ff-only` there before you rely on it.
+- **Profile:** conservative. Don't commit, push, open a PR, merge, or run `bd dolt push` unless the user asks. Report the exact
+  commands instead.
 
-**Next up, in order** (details and "done when" in `ROADMAP.md`):
-1. `dd-qgn` Playtest rooms 1–4 and a boss room on the iPad mini.
-2. `dd-1ij` Extract the `Board` model from `GameScene`, then `dd-mmj` tests for it (add `mise run test`).
-3. `dd-ju1` Parent gate and settings.
-4. Then the P2 items: dungeon map (`dd-g52`) → sticker book (`dd-2m5`), power-ups, boss attacks, music.
+**The workflow that has been used for every bead** (and that the user expects):
+
+1. `bd update <id> --claim`, then a branch from the latest `origin/main` (`claude/<short-name>`).
+2. Implement with comments that explain *why*. Pure rules go in a file with no SpriteKit import and get unit tests.
+3. Verify: `mise run build` clean, the tests pass, and look at it on a simulator (or the contact sheets for web art). Check
+   design rules 1-6 still hold.
+4. Update `AGENTS.md` (architecture, the version-gap table) and tick `ROADMAP.md`, then `bd close <id> --reason "…"`.
+5. Tell the user what changed and what was *not* checked, then ask whether to commit and open the PR. On a yes: commit (end
+   the message with the `Co-Authored-By` line), `git push -u origin <branch>`, `gh pr create --base main` (end the body with
+   the "Generated with Claude Code" line).
+6. **Merging:** only when asked. Use merge commits (`gh pr merge N --merge`), one PR at a time, and re-check the others for
+   conflicts after each. On a conflict **merge `main` into the branch** (never rebase or force-push), keep both sides of the doc
+   conflicts, rerun the tests, push, and wait for CI. A PR stacked on another branch is not retargeted automatically when its
+   base merges: run `gh pr edit N --base main`. Merged `claude/*` branches can then be deleted.
+7. Check PRs and runs with `gh pr checks N`, `gh run list --branch main`, `gh pr view N --json mergeable,mergeStateStatus`.
 
 <!-- BEGIN BEADS INTEGRATION v:1 profile:minimal hash:1105d646 -->
 ## Beads Issue Tracker
