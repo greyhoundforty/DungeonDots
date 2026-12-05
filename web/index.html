@@ -73,12 +73,13 @@ const GOLD  = { base: '#ffc832', dark: '#c47f16', light: '#fff4b8' };
 // One monster per room. When you run out, they loop around (and get more HP).
 const MONSTERS = [
   // base/dark/light = the three flat tones of the body; iris = eye colour (same palette as the iOS app)
-  { name: 'Gloop',       shape: 'blob',  eyes: 2, base: '#7fe07a', dark: '#3f9e4f', light: '#e3ffd0', iris: '#1f8a9e' },
-  { name: 'Batty',       shape: 'blob',  eyes: 2, wings: true, fangs: true, base: '#9b7ff0', dark: '#5d43b5', light: '#e6dcff', iris: '#e0457b' },
-  { name: 'Rocky',       shape: 'rock',  eyes: 2, base: '#b3a79c', dark: '#766a61', light: '#efe7df', iris: '#f08a20' },
-  { name: 'Boo',         shape: 'ghost', eyes: 2, base: '#eef3ff', dark: '#aeb9df', light: '#ffffff', iris: '#6c5ce7' },
-  { name: 'Cyclops',     shape: 'blob',  eyes: 1, horns: true, base: '#ff9cc4', dark: '#cf5a8c', light: '#ffe0ee', iris: '#2f8cff' },
-  { name: 'Dragon Pup',  shape: 'blob',  eyes: 2, wings: true, horns: true, fangs: true, slit: true, base: '#ff8a4c', dark: '#c74d1f', light: '#ffd9bd', iris: '#f5b400' },
+  // mat = the material, which decides the extra surface detail (see drawMaterial*), same as MonsterSpec.Material on iOS
+  { name: 'Gloop', mat: 'jelly',       shape: 'blob',  eyes: 2, base: '#7fe07a', dark: '#3f9e4f', light: '#e3ffd0', iris: '#1f8a9e' },
+  { name: 'Batty', mat: 'fur',       shape: 'blob',  eyes: 2, wings: true, fangs: true, base: '#9b7ff0', dark: '#5d43b5', light: '#e6dcff', iris: '#e0457b' },
+  { name: 'Rocky', mat: 'stone',       shape: 'rock',  eyes: 2, base: '#b3a79c', dark: '#766a61', light: '#efe7df', iris: '#f08a20' },
+  { name: 'Boo', mat: 'spirit',         shape: 'ghost', eyes: 2, base: '#eef3ff', dark: '#aeb9df', light: '#ffffff', iris: '#6c5ce7' },
+  { name: 'Cyclops', mat: 'plush',     shape: 'blob',  eyes: 1, horns: true, base: '#ff9cc4', dark: '#cf5a8c', light: '#ffe0ee', iris: '#2f8cff' },
+  { name: 'Dragon Pup', mat: 'scales',  shape: 'blob',  eyes: 2, wings: true, horns: true, fangs: true, slit: true, base: '#ff8a4c', dark: '#c74d1f', light: '#ffd9bd', iris: '#f5b400' },
 ];
 
 const STONE = { base: '#9b8f98', dark: '#625a66', light: '#ddd4da' };
@@ -296,6 +297,97 @@ const scaleHex = (hex, k) => '#' + hex.slice(1).match(/../g).map(h => Math.round
 const tintHex = (hex, t) => '#' + hex.slice(1).match(/../g).map(h => { const v = parseInt(h, 16); return Math.round(v + (255 - v) * t).toString(16).padStart(2, '0'); }).join('');
 const HORN = { base: '#fff4dc', dark: '#d9c39a', light: '#ffffff' };
 
+// ---- MATERIALS ----
+// Each monster has a material (`mat`) that adds a few flat shapes on top of the cel shading, exactly like
+// MonsterSpec.Material in the iOS app (Monster.swift). Pieces that stick out (jelly drip, crystals, ghost aura,
+// bat ears) are drawn BEFORE the body so its outline hides their roots; surface detail is drawn AFTER it.
+// All positions are fractions of s (the monster size), y-down, so they match the Swift numbers one for one.
+const MOSS = { base: '#7bc255', dark: '#3f7d33', light: '#c8f2a0' };
+const CRYSTAL = { base: '#7fd6ff', dark: '#3f8fc4', light: '#e0f6ff' };
+// '#rrggbb' + alpha -> 'rgba(...)', for the see-through detail layers
+const hexA = (hex, a) => { const v = parseInt(hex.slice(1), 16); return `rgba(${v >> 16 & 255},${v >> 8 & 255},${v & 255},${a})`; };
+// A straight-edged polygon path from [x, y] pairs given as fractions of s
+function polyPath(s, pts) { ctx.beginPath(); pts.forEach(([x, y], i) => i ? ctx.lineTo(x * s, y * s) : ctx.moveTo(x * s, y * s)); ctx.closePath(); }
+// A filled circle at fractions of s
+function blob(s, x, y, r) { ctx.beginPath(); ctx.arc(x * s, y * s, r * s, 0, 7); ctx.fill(); }
+function oval(s, x, y, rx, ry) { ctx.beginPath(); ctx.ellipse(x * s, y * s, rx * s, ry * s, 0, 0, 7); ctx.fill(); }
+
+// Drawn before the body: things that poke out from behind it
+function materialBehind(m, s) {
+  if (m.mat === 'jelly') {                      // a drip hanging off the lower-left edge
+    cel(() => { ctx.beginPath(); ctx.moveTo(-s, s * .58); ctx.quadraticCurveTo(-s * 1.18, s * .92, -s, s * 1.04);
+      ctx.quadraticCurveTo(-s * .82, s * .94, -s * .86, s * .62); ctx.closePath(); }, m, s * .12, -.2, .1, { shadow: .2, line: .4 });
+  } else if (m.mat === 'stone') {               // blunt crystals behind the left shoulder and out of the lower right
+    const shards = [
+      [[[-.9, -.25], [-.99, -.78], [-.87, -.95], [-.7, -.88], [-.6, -.55]], .34],
+      [[[-.68, -.58], [-.7, -.95], [-.56, -1.04], [-.4, -.96], [-.3, -.7]], .3],
+      [[[.8, .3], [1.06, .14], [1.13, .28], [1.02, .5], [.92, .62]], .26],
+    ];
+    for (const [pts, r] of shards) cel(() => polyPath(s, pts), CRYSTAL, s * r, -.05, 0, { shadow: .22, line: .2 });
+  } else if (m.mat === 'spirit') {              // a soft blue-white aura: two see-through, enlarged copies of the body
+    for (const [k, a] of [[1.2, .14], [1.1, .24]]) {
+      ctx.save(); ctx.scale(k, k); monsterBody(m, s); ctx.restore();
+      ctx.fillStyle = 'rgba(159,216,255,' + a + ')'; ctx.fill();
+    }
+  } else if (m.mat === 'fur') {                 // two big rounded ears (rounded tips keep them cuddly)
+    for (const sd of [-1, 1]) {
+      const pts = [[-.72, -.5], [-.86, -.95], [-.72, -1.12], [-.5, -1.02], [-.34, -.78]].map(([x, y]) => [sd * -x, y]);
+      cel(() => polyPath(s, pts), m, s * .3, -.1, 0, { shadow: .2, line: .2 });
+    }
+  }
+}
+
+// Drawn on top of the body's shading, under the blush and face
+function materialDetail(m, s) {
+  ctx.save();
+  const line = (w, col) => { ctx.lineWidth = s * w; ctx.strokeStyle = col; ctx.lineCap = 'round'; };
+  const curve = (x1, y1, cx, cy, x2, y2) => { ctx.beginPath(); ctx.moveTo(x1 * s, y1 * s); ctx.quadraticCurveTo(cx * s, cy * s, x2 * s, y2 * s); ctx.stroke(); };
+  if (m.mat === 'jelly') {
+    ctx.fillStyle = hexA(m.dark, .5); oval(s, 0, .53, .46, .17);           // denser lump low in the body
+    ctx.fillStyle = hexA(m.light, .45); oval(s, 0, .65, .7, .05);          // meniscus where the gel meets the floor
+    line(.03, hexA(m.light, .9));                                          // trapped bubbles
+    for (const [x, y, r] of [[-.58, .42, .075], [.52, .3, .05], [-.28, .6, .035], [.3, .55, .03]]) { ctx.beginPath(); ctx.arc(x * s, y * s, r * s, 0, 7); ctx.stroke(); }
+    ctx.fillStyle = 'rgba(255,255,255,.9)'; blob(s, -.585, .4, .015); blob(s, -.265, -.705, .035);   // glints
+  } else if (m.mat === 'stone') {
+    ctx.fillStyle = hexA(m.light, .45); polyPath(s, [[-.45, -.7], [.35, -.73], [.55, -.58], [-.1, -.48]]); ctx.fill();   // chiselled facet
+    line(.04, hexA(m.dark, .9));                                           // rock strata
+    curve(-.8, .32, 0, .4, .8, .3); curve(-.82, .54, 0, .62, .8, .52); curve(.1, .62, .4, .66, .78, .62);
+    ctx.fillStyle = hexA(m.dark, .7);                                      // pits and chips
+    for (const [x, y, r] of [[-.55, .66, .045], [.5, .46, .04], [.64, -.2, .035], [-.7, 0, .03]]) blob(s, x, y, r);
+  } else if (m.mat === 'spirit') {
+    ctx.fillStyle = 'rgba(191,230,255,.5)'; oval(s, 0, .1, .6, .5);        // inner glow behind the face
+    line(.035, hexA(m.dark, .85));                                         // cloth folds down to the hem
+    curve(-.52, .3, -.42, .55, -.5, .78); curve(.08, .34, .18, .58, .1, .8); curve(.6, .28, .52, .5, .58, .7);
+    ctx.fillStyle = 'rgba(255,255,255,.95)';                               // floating motes
+    for (const [x, y, r] of [[.62, -.5, .04], [-.68, .12, .03], [.58, .3, .045]]) blob(s, x, y, r);
+    line(.035, 'rgba(207,234,255,.75)');                                   // mist curling DOWN from the hem like smoke
+    for (const [x, len] of [[-.55, .16], [0, .22], [.5, .16]]) {
+      ctx.beginPath(); ctx.moveTo(x * s, .93 * s);
+      ctx.bezierCurveTo((x - .07) * s, (.93 + len * .4) * s, (x + .07) * s, (.93 + len * .7) * s, x * s, (.93 + len) * s); ctx.stroke();
+    }
+  } else if (m.mat === 'fur') {
+    ctx.fillStyle = hexA(m.light, .5); oval(s, 0, .57, .42, .17);          // soft round chest patch
+    line(.035, hexA(m.dark, .85));                                         // short fur flicks on both sides
+    for (const sd of [-1, 1]) for (const y of [.02, .2, .38]) { ctx.beginPath(); ctx.moveTo(sd * .8 * s, y * s); ctx.lineTo(sd * .7 * s, (y + .1) * s); ctx.stroke(); }
+  } else if (m.mat === 'plush') {
+    ctx.fillStyle = hexA(m.light, .5); oval(s, 0, .56, .42, .18);          // light belly patch
+    ctx.fillStyle = hexA(m.dark, .45);                                     // darker spots
+    for (const [x, y, r] of [[-.62, -.32, .09], [.64, -.12, .07], [-.66, .3, .1], [.6, .42, .08], [.16, -.66, .06], [-.3, -.62, .05]]) blob(s, x, y, r);
+  } else if (m.mat === 'scales') {
+    ctx.fillStyle = hexA(m.light, .6); oval(s, 0, .53, .5, .25);           // pale belly plate
+    line(.03, hexA(m.dark, .7));                                           // belly segment lines
+    for (const [y, half] of [[.42, .4], [.54, .44], [.66, .36]]) curve(-half, y, 0, y + .05, half, y);
+    for (const sd of [-1, 1]) for (const [x, y] of [[.74, -.02], [.7, .2], [.78, .4]]) curve(sd * x - .07, y, sd * x, y + .09, sd * x + .07, y);   // little "U" scales on the flanks
+  }
+  ctx.restore();
+  if (m.mat === 'stone') {                      // a moss tuft over the top-right corner, with its own outline
+    cel(() => { ctx.beginPath(); ctx.moveTo(s * .38, -s * .72);
+      ctx.bezierCurveTo(s * .45, -s * .95, s * .8, -s * .9, s * .88, -s * .55);
+      ctx.quadraticCurveTo(s * .76, -s * .5, s * .7, -s * .58); ctx.quadraticCurveTo(s * .62, -s * .45, s * .54, -s * .6);
+      ctx.quadraticCurveTo(s * .46, -s * .52, s * .38, -s * .72); ctx.closePath(); }, MOSS, s * .3, -.1, -.2, { shadow: .15, line: .18 });
+  }
+}
+
 // One anime eye at (ex, ey): white with a lid shadow, a big iris with highlights that looks toward your finger,
 // then the ink outline with a heavy upper lash and a flick at the outer corner. `blink` squashes it shut.
 function animeEye(m, ex, ey, e, side, blink) {
@@ -380,7 +472,9 @@ function drawMonster() {
     }, m, s * .35);
     ctx.restore();
   }
+  materialBehind(m, s);
   cel(() => monsterBody(m, s), m, s, -.42, -.48, { shadow: .24, rim: true, line: .11 });
+  materialDetail(m, s);
   if (m.boss) {                                   // golden crown sits on top of the head
     ctx.save(); ctx.translate(0, -s * (m.shape === 'rock' ? .78 : .86)); ctx.rotate(-.12);
     cel(() => {
