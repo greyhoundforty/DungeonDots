@@ -42,6 +42,11 @@ final class GameState {
         }
     }
 
+    /// How the monsters are drawn (cartoon / pixels / blocks). Saved; applies from the next monster built.
+    var monsterStyle: MonsterStyle {
+        didSet { monsterStyle.save() }
+    }
+
     /// Two-player pass-and-play (parents switch it on in settings): the players take turns, one move each. Saved.
     var twoPlayer: Bool {
         didSet {
@@ -96,6 +101,7 @@ final class GameState {
         haptics = UserDefaults.standard.object(forKey: Self.hapticsKey) as? Bool ?? true
         stickers = StickerBook(collected: Set(UserDefaults.standard.array(forKey: Self.stickersKey) as? [Int] ?? []))
         music = UserDefaults.standard.object(forKey: Self.musicKey) as? Bool ?? true
+        monsterStyle = MonsterStyle.load()
         twoPlayer = UserDefaults.standard.bool(forKey: Self.twoPlayerKey)
         turns = TurnOrder(players: twoPlayer ? 2 : 1)     // (property observers don't run inside init)
         Synth.shared.musicEnabled = music

@@ -7,21 +7,23 @@ import SpriteKit
 
 /// Turns the game's drawn art into SwiftUI images (drawn once, then kept)
 enum StickerArt {
-    private static var cache: [Int: UIImage] = [:]
+    /// Cached per (sticker, style): monster stickers are photos of the puppet, so they change with the art style.
+    private static var cache: [String: UIImage] = [:]
 
-    static func image(for id: Int) -> UIImage? {
-        if let hit = cache[id] { return hit }
+    static func image(for id: Int, style: MonsterStyle = .cel) -> UIImage? {
+        let key = "\(id)|\(style.rawValue)"
+        if let hit = cache[key] { return hit }
         let texture: SKTexture?
         if id < StickerBook.itemCount {
             texture = Art.itemTextures[id]
         } else {
             // A little photo of the animated monster puppet (wings, ahoge and all)
             let spec = MonsterSpec.all[id - StickerBook.itemCount]
-            texture = SKView().texture(from: MonsterNode(spec: spec))
+            texture = SKView().texture(from: MonsterNode(spec: spec, style: style))
         }
         guard let cg = texture?.cgImage() else { return nil }
         let image = UIImage(cgImage: cg)
-        cache[id] = image
+        cache[key] = image
         return image
     }
 
@@ -35,6 +37,7 @@ struct StickerTile: View {
     let id: Int
     let found: Bool
     var glow = false
+    var style = MonsterStyle.cel       // which art style the monster stickers are shown in
     private let ink = Color(hex: 0x1a0f1f)
 
     var body: some View {
@@ -47,7 +50,7 @@ struct StickerTile: View {
                 RoundedRectangle(cornerRadius: 18)
                     .stroke(ink.opacity(0.35), style: StrokeStyle(lineWidth: 3, dash: [7, 6]))
             }
-            if let image = StickerArt.image(for: id) {
+            if let image = StickerArt.image(for: id, style: style) {
                 Image(uiImage: image)
                     .resizable().scaledToFit()
                     .padding(12)
@@ -76,7 +79,7 @@ struct StickerBookView: View {
                 ScrollView {
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 3), spacing: 12) {
                         ForEach(0..<StickerBook.total, id: \.self) { id in
-                            StickerTile(id: id, found: state.stickers.has(id), glow: id == state.newSticker)
+                            StickerTile(id: id, found: state.stickers.has(id), glow: id == state.newSticker, style: state.monsterStyle)
                         }
                     }
                     .padding(8)

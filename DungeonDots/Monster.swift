@@ -329,7 +329,9 @@ enum MonsterArt {
     }
 
     /// Body: horns behind, body with a big hard shadow + rim light, blush, rock cracks
-    static func body(_ m: MonsterSpec) -> SKTexture {
+    /// `style` != .cel draws the plain flat material: pixel/voxel sprites can't carry the gel bubbles,
+    /// fur or scale detail, and leaving it out keeps their colour count small.
+    static func body(_ m: MonsterSpec, style: MonsterStyle = .cel) -> SKTexture {
         Art.centered(frame) { g in
             if m.horns {
                 for sd: CGFloat in [-1, 1] {
@@ -340,7 +342,7 @@ enum MonsterArt {
                     Art.cel(g, horn, Palette.horn, r: S * 0.4)
                 }
             }
-            let mat = classicArt ? Material.flat : m.material
+            let mat = (classicArt || style != .cel) ? Material.flat : m.material
             // pieces that stick out are drawn BEFORE the body, so the body outline covers their roots
             if mat == .jelly { jellyDrip(g, m) }
             if mat == .stone { stoneCrystals(g) }
@@ -597,7 +599,8 @@ final class MonsterNode: SKNode {
     let spec: MonsterSpec
 
     private let introNode = SKNode()        // moves during the entrance (drop-in or walk-in); everything else hangs off it
-    private let shadow = SKSpriteNode(texture: MonsterArt.shadow)
+    private let shadow: SKSpriteNode
+    private let style: MonsterStyle         // how every part's picture is restyled (cel = untouched)
     private let sizer = SKNode()            // shrinks as the monster loses health
     private let rig = SKNode()              // everything that bobs and squashes (not the floor shadow)
     private let hurtLayer = SKNode()        // bandages, tears and dizzy stars get added here
@@ -607,15 +610,23 @@ final class MonsterNode: SKNode {
     private let eyeGroup = SKNode()
     private let face: SKSpriteNode
     private let hitFace: SKSpriteNode
-    private let sweat = SKSpriteNode(texture: MonsterArt.sweat)
+    private let sweat: SKSpriteNode
     private let flashOverlay: SKSpriteNode      // a white copy of the body that flashes on every hit
 
-    init(spec: MonsterSpec) {
+    /// Restyle a cel texture for this monster (cel style returns it unchanged).
+    private func tex(_ t: SKTexture, _ part: String) -> SKTexture { style.apply(t, spec: spec, part: part) }
+
+    init(spec: MonsterSpec, style: MonsterStyle = .cel) {
         self.spec = spec
-        face = SKSpriteNode(texture: MonsterArt.face(spec))
-        hitFace = SKSpriteNode(texture: MonsterArt.hitFace(spec))
-        worried = MonsterArt.worriedFace(spec)
-        flashOverlay = SKSpriteNode(texture: MonsterArt.body(spec))
+        self.style = style
+        // (a local copy of `tex`, because `self` can't be used until super.init)
+        let tex = { (t: SKTexture, part: String) in style.apply(t, spec: spec, part: part) }
+        shadow = SKSpriteNode(texture: tex(MonsterArt.shadow, "shadow"))
+        sweat = SKSpriteNode(texture: tex(MonsterArt.sweat, "sweat"))
+        face = SKSpriteNode(texture: tex(MonsterArt.face(spec), "face"))
+        hitFace = SKSpriteNode(texture: tex(MonsterArt.hitFace(spec), "hitFace"))
+        worried = tex(MonsterArt.worriedFace(spec), "worried")
+        flashOverlay = SKSpriteNode(texture: tex(MonsterArt.body(spec, style: style), "body"))
         super.init()
         let S = Self.S
 
@@ -628,7 +639,7 @@ final class MonsterNode: SKNode {
         // Wings flap behind the body. The left one is the right one mirrored (xScale = -1),
         // so it rotates the opposite way: multiply the angle by `side`.
         if spec.wings {
-            let wingTex = MonsterArt.wing(spec)
+            let wingTex = tex(MonsterArt.wing(spec), "wing")
             for side: CGFloat in [-1, 1] {
                 let w = SKSpriteNode(texture: wingTex)
                 w.anchorPoint = MonsterArt.wingAnchor
@@ -643,7 +654,7 @@ final class MonsterNode: SKNode {
         }
         // Bosses wear a crown instead of the hair strand
         if !spec.boss {
-            let hair = SKSpriteNode(texture: MonsterArt.ahoge(spec))
+            let hair = SKSpriteNode(texture: tex(MonsterArt.ahoge(spec), "ahoge"))
             hair.anchorPoint = MonsterArt.ahogeAnchor
             hair.position = CGPoint(x: 0.01 * S, y: 0.86 * S)
             let a = SKAction.rotate(toAngle: 0.14, duration: 0.8), b = SKAction.rotate(toAngle: -0.1, duration: 0.8)
@@ -652,11 +663,11 @@ final class MonsterNode: SKNode {
             rig.addChild(hair)
         }
 
-        rig.addChild(SKSpriteNode(texture: MonsterArt.body(spec)))
+        rig.addChild(SKSpriteNode(texture: tex(MonsterArt.body(spec, style: style), "body")))
         rig.addChild(hurtLayer)                 // on the body, under the eyes
 
         if spec.boss {
-            let crown = SKSpriteNode(texture: Art.crown)
+            let crown = SKSpriteNode(texture: tex(Art.crown, "crown"))
             crown.position = CGPoint(x: 0, y: (spec.shape == .rock ? 0.86 : 0.94) * S)
             crown.zRotation = 0.12
             rig.addChild(crown)
@@ -666,14 +677,14 @@ final class MonsterNode: SKNode {
         for spot in MonsterArt.eyeSpots(spec) {
             let holder = SKNode()
             holder.position = CGPoint(x: spot.x, y: -spot.y)   // design is y-down, SpriteKit is y-up
-            let whiteTex = MonsterArt.eyeWhite(spot.e)
+            let whiteTex = tex(MonsterArt.eyeWhite(spot.e), "eyeWhite\(spot.e)")
             holder.addChild(SKSpriteNode(texture: whiteTex))
             let crop = SKCropNode()
             crop.maskNode = SKSpriteNode(texture: whiteTex)
-            let iris = SKSpriteNode(texture: MonsterArt.iris(spot.e, spec))
+            let iris = SKSpriteNode(texture: tex(MonsterArt.iris(spot.e, spec), "iris\(spot.e)"))
             crop.addChild(iris)
             holder.addChild(crop)
-            let lash = SKSpriteNode(texture: MonsterArt.eyeLine(spot.e, bothFlicks: spec.eyes == 1))
+            let lash = SKSpriteNode(texture: tex(MonsterArt.eyeLine(spot.e, bothFlicks: spec.eyes == 1), "lash\(spot.e)"))
             if spot.side < 0 { lash.xScale = -1 }
             holder.addChild(lash)
             eyeGroup.addChild(holder)
@@ -821,7 +832,7 @@ final class MonsterNode: SKNode {
             // when something sticks up there (a crown, horns or bat ears) so they don't sit on top of it.
             let orbitY: CGFloat = (spec.boss || spec.horns) ? 1.42 : (spec.material == .fur ? 1.35 : 1.1)
             for i in 0..<3 {
-                let star = SKSpriteNode(texture: Art.starTexture)
+                let star = SKSpriteNode(texture: tex(Art.starTexture, "star"))
                 star.color = Palette.gold.base
                 star.colorBlendFactor = 1
                 star.size = CGSize(width: 0.3 * S, height: 0.3 * S)
@@ -836,7 +847,7 @@ final class MonsterNode: SKNode {
             }
             // a tear dripping from under each eye
             for spot in MonsterArt.eyeSpots(spec) {
-                let tear = SKSpriteNode(texture: MonsterArt.sweat)
+                let tear = SKSpriteNode(texture: tex(MonsterArt.sweat, "sweat"))
                 tear.setScale(0.55)
                 let start = CGPoint(x: spot.x + spot.side * spot.e * 0.3, y: -(spot.y + spot.e * 0.95))
                 tear.position = start
@@ -852,7 +863,7 @@ final class MonsterNode: SKNode {
 
     /// Stick on a cross-plaster with a little "pop"
     private func plaster(at p: CGPoint, angle: CGFloat) {
-        let b = SKSpriteNode(texture: MonsterArt.bandage)
+        let b = SKSpriteNode(texture: tex(MonsterArt.bandage, "bandage"))
         b.position = p
         b.zRotation = angle
         b.setScale(0.1)

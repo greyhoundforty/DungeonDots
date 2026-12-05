@@ -40,7 +40,7 @@ struct MapView: View {
                 }
                 .padding(.top, 8)
                 if let id = state.newSticker {
-                    NewStickerPop(id: id) { state.showBook = true }
+                    NewStickerPop(id: id, style: state.monsterStyle) { state.showBook = true }
                 }
                 ScrollViewReader { proxy in
                     ScrollView(showsIndicators: false) {
@@ -158,12 +158,13 @@ private struct Door: View {
 /// "You found a sticker!" bounces in under the title; tap it to open the book
 private struct NewStickerPop: View {
     let id: Int
+    var style = MonsterStyle.cel
     let onTap: () -> Void
     @State private var shown = false
 
     var body: some View {
         Button(action: onTap) {
-            StickerTile(id: id, found: true, glow: true)
+            StickerTile(id: id, found: true, glow: true, style: style)
                 .frame(width: 92, height: 92)
                 .overlay(alignment: .topTrailing) {
                     Image(systemName: "sparkles")
