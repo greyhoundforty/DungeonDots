@@ -21,4 +21,7 @@ material details the concepts show: Gloop's bubbles and meniscus, Rocky's cracks
 - **Rocky:** a lumpy boulder (not a squarish block) with little arms and feet, and bolder cracks.
 - **Boo:** tiny arm nubs at the sides and a body that tapers into the hem, with the glow strongest at the bottom.
 
-These are silhouette changes, not new materials, so they are tracked as a separate bead rather than done here.
+These are silhouette changes, not new materials. They were done afterwards (`dd-37r`), on both the native app and the web
+prototype: Gloop is `MonsterSpec.Shape.slime` (a scalloped skirt, replacing the single drip), Rocky's body is a lumpy loop of
+points (`bodyPath(.rock)`) with stubby arms and feet and an extra low crack, and Boo is bell-shaped with arm nubs and a glow
+pooled at the hem. The stone marks are clipped to the boulder so they stay inside its outline.
