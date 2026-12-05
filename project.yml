@@ -34,6 +34,8 @@ targets:
       path: DungeonDots/Info.plist
       properties:
         CFBundleDisplayName: Dungeon Dots
+        CFBundleShortVersionString: $(MARKETING_VERSION)     # so `mise run archive` can stamp a fresh build number
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen: {}
         UIRequiresFullScreen: true             # no split-screen on iPad: the game owns the screen
         UIFileSharingEnabled: true             # Documents/Rooms shows up in the Files app, for Dad's room files
