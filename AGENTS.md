@@ -66,6 +66,7 @@ GameState.swift       @Observable state shared by SwiftUI and the scene; saved i
 Board.swift           Pure rules, no SpriteKit: Tile grid, findPair, ensureMove, clear + gravity, rubble
 GameScene.swift       SKScene: layout (portrait / iPad landscape), touches → chain, clearing,
                       gravity, flyers → bonk(), hearts, boss stomp, effects
+Entrance.swift        Pure timing of a monster's arrival (`EntrancePlan`); `MonsterNode.enter` animates it
 Monster.swift         MonsterSpec (data) · MonsterArt (drawing) · MonsterNode (animated puppet:
                       blink, gaze, wings, hit face, damage stages via setHealth)
 Art.swift             Palette, Tone, PathBuilder, cel(), treasures, rubble, bricks, slab, torch,
@@ -156,6 +157,7 @@ JavaScript syntax check: extract the `<script>` block and run `node --check`.
 | Monster materials (gel, stone, spirit, fur, plush, scales: `MonsterSpec.Material`; `DD_CLASSIC_ART=1` shows the old art) | ✅ | ❌ (`dd-5ms`) |
 | Hearts + damage stages | ✅ | ✅ |
 | Bonk feedback (floating -N number, white flash per hit) | ✅ | ❌ |
+| Monster entrance (drop-in, bounce, wave; bosses walk in slowly) | ✅ | ❌ |
 | Boss rooms (crown, weakness ×3, stomp rubble) | ✅ | ✅ |
 | iPad landscape layout | ✅ | ❌ portrait only |
 | Haptics | ✅ (iPhone) | ❌ |
