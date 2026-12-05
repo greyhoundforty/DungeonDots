@@ -374,9 +374,9 @@ function materialDetail(m, s) {
     ctx.fillStyle = hexA(m.dark, .45);                                     // darker spots
     for (const [x, y, r] of [[-.62, -.32, .09], [.64, -.12, .07], [-.66, .3, .1], [.6, .42, .08], [.16, -.66, .06], [-.3, -.62, .05]]) blob(s, x, y, r);
   } else if (m.mat === 'scales') {
-    ctx.fillStyle = hexA(m.light, .6); oval(s, 0, .53, .5, .25);           // pale belly plate
+    ctx.fillStyle = hexA(m.light, .6); oval(s, 0, .53, .4, .25);           // slim pale belly plate (clear of the 2nd plaster)
     line(.03, hexA(m.dark, .7));                                           // belly segment lines
-    for (const [y, half] of [[.42, .4], [.54, .44], [.66, .36]]) curve(-half, y, 0, y + .05, half, y);
+    for (const [y, half] of [[.42, .3], [.54, .34], [.66, .28]]) curve(-half, y, 0, y + .05, half, y);
     for (const sd of [-1, 1]) for (const [x, y] of [[.74, -.02], [.7, .2], [.78, .4]]) curve(sd * x - .07, y, sd * x, y + .09, sd * x + .07, y);   // little "U" scales on the flanks
   }
   ctx.restore();
@@ -550,12 +550,14 @@ function drawMonster() {
     ctx.restore();
   }
   // DAMAGE: plasters, then dizzy stars + tears
-  if (stage >= 1) plaster(s * .5, -s * .66, .3, s);
-  if (stage >= 2) plaster(-s * .6, s * .42, -.4, s);
+  if (stage >= 1) plaster(-s * .6, -s * .54, -.3, s);   // upper left: the top right holds Rocky's moss, the middle a boss's crown
+  if (stage >= 2) plaster(s * .62, s * .42, .4, s);      // lower right, diagonal from the first
   if (stage >= 3) {
+    // the stars circle higher when a crown, horns or bat ears stick up there
+    const orbitY = m.boss || m.horns ? 1.42 : m.mat === 'fur' ? 1.35 : 1.1;
     for (let i = 0; i < 3; i++) {                 // three gold stars orbiting in an ellipse
       const a = time * 4 + i / 3 * Math.PI * 2;
-      ctx.save(); ctx.translate(Math.cos(a) * s * .6, -s * 1.08 + Math.sin(a) * s * .16); ctx.rotate(a);
+      ctx.save(); ctx.translate(Math.cos(a) * s * .6, -s * orbitY + Math.sin(a) * s * .16); ctx.rotate(a);
       star(s * .15); ctx.fillStyle = GOLD.base; ctx.fill(); ctx.lineWidth = Math.max(2, s * .04); ctx.strokeStyle = INK; ctx.stroke();
       ctx.restore();
     }
