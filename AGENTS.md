@@ -65,7 +65,7 @@ MapView.swift         SwiftUI dungeon map shown after a room is cleared (replace
 FlowPuzzle.swift      Pure rules of the "power the light" boss puzzle (paths, cut/shrink, hint, solver, generator)
 LightLayer.swift      SKNode that draws that puzzle (gems, glowing paths, hint trail) and turns touches into moves
 GameState.swift       @Observable state shared by SwiftUI and the scene; saved in UserDefaults
-                      (dd-level, dd-muted, dd-haptics, dd-stickers, dd-music, dd-room)
+                      (dd-level, dd-muted, dd-haptics, dd-stickers, dd-music, dd-room, dd-monsterstyle)
 RoomSave.swift        Pure save of a half-played room (grid, hp, moves, boss weakness as JSON in `dd-room`); `GameScene` writes it
                       once the board settles after a change, resumes it on launch / Play, clears it on a fresh start or a win.
                       Light-puzzle boss rooms aren't saved. Invalid or mismatched saves are ignored.
@@ -75,6 +75,11 @@ GameScene.swift       SKScene: layout (portrait / iPad landscape), touches → c
 Entrance.swift        Pure timing of a monster's arrival (`EntrancePlan`); `MonsterNode.enter` animates it
 Monster.swift         MonsterSpec (data) · MonsterArt (drawing) · MonsterNode (animated puppet:
                       blink, gaze, wings, hit face, damage stages via setHealth)
+MonsterStyle.swift    Art style of the monsters (cel / pixel / voxel), saved in `dd-monsterstyle`. `MonsterStyle.apply`
+                      restyles one cel texture (cached); the puppet routes every part through it. Cel is untouched.
+PixelArt.swift        Cel texture -> NES pixels: shrink to a 5-unit grid, snap to the monster's palette, hard alpha, blocky upscale
+VoxelArt.swift        Pixel texture -> little cubes (top + right faces) on the silhouette parts (body, wings, hair, crown)
+MonsterStylePicker.swift  Picture-only chooser on the start card (3 thumbnails of Gloop) + thumbnail cache
 Art.swift             Palette, Tone, PathBuilder, cel(), treasures, rubble, bricks, slab, torch,
                       chest, crown, hearts, labels
 Audio.swift           Synth (AVAudioEngine, cached generated buffers, music player + ducking) + Haptics
@@ -173,6 +178,7 @@ JavaScript syntax check: extract the `<script>` block and run `node --check`.
 | Key power-up (drop it to the bottom row: bonus chest of coins) | ✅ | ❌ |
 | Slime boss goo (covers 2 treasures until a neighbour clears) | ✅ | ❌ |
 | Bat boss swap and ghost boss hiding | ✅ | ❌ |
+| Monster art styles (cel / pixel / voxel, picked on the start card; pixel/voxel are post-processes of the cel textures) | ✅ | ❌ |
 | Light-puzzle bosses (every 2nd boss: connect matching lights, each pair fires a beam) | ✅ | ❌ |
 
 ## Where the work is (start here in a new session)

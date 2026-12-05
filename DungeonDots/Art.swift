@@ -595,7 +595,9 @@ enum Art {
     static let crownPath: CGPath = poly(MonsterArt.S, [(-0.42, 0.06), (-0.48, -0.38), (-0.22, -0.14), (0, -0.48),
                                                       (0.22, -0.14), (0.48, -0.38), (0.42, 0.06)])
     /// Golden crown with three ruby dots (bosses wear it; you win it from the chest)
-    static let crown: SKTexture = centered(CGSize(width: MonsterArt.S * 1.2, height: MonsterArt.S * 0.8)) { g in
+    /// The canvas is taller than the crown (1.0 S, drawn around the middle) so the pixel and voxel styles have
+    /// spare room above the spikes for their chunky edges and cube tops.
+    static let crown: SKTexture = centered(CGSize(width: MonsterArt.S * 1.2, height: MonsterArt.S * 1.0)) { g in
         let S = MonsterArt.S
         g.translateBy(x: 0, y: S * 0.12)
         cel(g, crownPath, Palette.gold, r: S * 0.5)

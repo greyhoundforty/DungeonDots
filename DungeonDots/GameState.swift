@@ -42,6 +42,11 @@ final class GameState {
         }
     }
 
+    /// How the monsters are drawn (cartoon / pixels / blocks). Saved; applies from the next monster built.
+    var monsterStyle: MonsterStyle {
+        didSet { monsterStyle.save() }
+    }
+
     /// Stickers he has found (one drops from every chest). Saved.
     var stickers: StickerBook {
         didSet { UserDefaults.standard.set(stickers.saved, forKey: Self.stickersKey) }
@@ -80,6 +85,7 @@ final class GameState {
         haptics = UserDefaults.standard.object(forKey: Self.hapticsKey) as? Bool ?? true
         stickers = StickerBook(collected: Set(UserDefaults.standard.array(forKey: Self.stickersKey) as? [Int] ?? []))
         music = UserDefaults.standard.object(forKey: Self.musicKey) as? Bool ?? true
+        monsterStyle = MonsterStyle.load()
         Synth.shared.musicEnabled = music
         Synth.shared.muted = muted      // (every property must be set before self is used)
         Haptics.enabled = haptics
