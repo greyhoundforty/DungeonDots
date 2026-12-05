@@ -46,7 +46,7 @@ Keep `AGENTS.md` design rules in mind: no fail state, no reading required, never
 
 ## Then: polish
 
-- [ ] **Port the anime monsters to the web version** (`dd-4u2`). See the version gaps table in `AGENTS.md`.
+- [x] **Port the anime monsters to the web version** (`dd-4u2`). See the version gaps table in `AGENTS.md`.
 - [ ] **Monster entrance** (`dd-b7d`): each monster drops in, bounces and waves before the room starts. Bosses get a dramatic slow walk-in.
 - [ ] **Bonk feedback** (`dd-c11`): a small floating "-1" / "-3" number and a brief white flash on the monster for each hit.
 - [ ] **Save mid-room** (`dd-amk`): keep the grid, hp and moves if the app is closed during a room.
