@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dungeon Dots room editor</title>
+<style>
+  :root { --ink:#1a0f1f; --paper:#f6e7c1; --slab:#2a2036; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:16px/1.4 system-ui, sans-serif; background:#17111f; color:var(--paper); padding:20px; max-width:760px; margin-inline:auto; }
+  h1 { font-size:24px; margin:0 0 4px; color:#ffe2a8; }
+  p.sub { margin:0 0 16px; opacity:.8; }
+  .row { display:flex; flex-wrap:wrap; gap:12px; align-items:center; margin:10px 0; }
+  label { display:flex; gap:6px; align-items:center; }
+  input[type=text], input[type=number], textarea { background:#241a30; color:var(--paper); border:2px solid var(--ink); border-radius:8px; padding:6px 8px; font:inherit; }
+  input[type=number] { width:5em; }
+  #grid { display:grid; grid-template-columns:repeat(6, 1fr); gap:6px; background:var(--slab); padding:10px; border-radius:16px; border:3px solid var(--ink); max-width:420px; touch-action:none; user-select:none; }
+  .cell { aspect-ratio:1; border-radius:50%; border:3px solid var(--ink); font-size:clamp(18px,6vw,34px); display:flex; align-items:center; justify-content:center; cursor:pointer; }
+  #palette { display:flex; flex-wrap:wrap; gap:8px; }
+  .tool { width:54px; height:54px; border-radius:14px; border:3px solid var(--ink); font-size:26px; cursor:pointer; background:#3b3048; color:inherit; }
+  .tool.on { outline:4px solid #ffc832; }
+  .tool[disabled] { opacity:.25; cursor:not-allowed; }
+  button.act { background:#ff8a2a; color:#1a0f1f; font:inherit; font-weight:800; border:3px solid var(--ink); border-radius:12px; padding:8px 14px; cursor:pointer; }
+  textarea { width:100%; height:210px; font:13px/1.4 ui-monospace, monospace; }
+  #msg { min-height:1.4em; } #msg.bad { color:#ff9f8a; } #msg.ok { color:#9be28f; }
+  code { background:#241a30; padding:1px 5px; border-radius:5px; }
+</style>
+</head>
+<body>
+<h1>Room editor</h1>
+<p class="sub">Paint a 6&times;6 board, then save the JSON into the iPad's <code>Dungeon Dots / Rooms</code> folder (Files app). That room starts with your board.</p>
+
+<div class="row">
+  <label>Room number <input id="room" type="number" min="1" value="2"></label>
+  <label>Name <input id="name" type="text" placeholder="Heart" size="14"></label>
+</div>
+<div id="palette"></div>
+<div class="row"><div id="grid"></div></div>
+<div class="row">
+  <button class="act" id="copy">Copy JSON</button>
+  <button class="act" id="download">Download file</button>
+  <button class="act" id="fill">Fill with current tool</button>
+</div>
+<div id="msg"></div>
+<p class="sub">The JSON below is the file. You can also edit it by hand or paste a file here to load it.</p>
+<textarea id="json" spellcheck="false"></textarea>
+<p class="sub">Characters: <code>0</code>-<code>4</code> treasures (potion, gem, slime, coin, mushroom), <code>R</code> rubble, <code>B</code> bomb, <code>K</code> key.
+Room 1 has treasures 0-2, rooms 2-3 have 0-3, later rooms 0-4. Light-puzzle boss rooms (8, 16, ...) ignore boards.</p>
+
+<script>
+{
+  const N = 6;                                   // the board is N x N (GameScene.N)
+  // Same characters as RoomLayout.swift; the look matches the game's treasure colours (Palette.items).
+  const TOOLS = [
+    { ch:'0', icon:'🧪', bg:'#ef4b5a' }, { ch:'1', icon:'💎', bg:'#3f8cff' }, { ch:'2', icon:'🟢', bg:'#62d45c' },
+    { ch:'3', icon:'🪙', bg:'#ffc832' }, { ch:'4', icon:'🍄', bg:'#b55ee3' },
+    { ch:'R', icon:'🪨', bg:'#9b8f98' }, { ch:'B', icon:'💣', bg:'#4a3d55' }, { ch:'K', icon:'🗝️', bg:'#f0d060' },
+  ];
+  const byCh = Object.fromEntries(TOOLS.map(t => [t.ch, t]));
+  const $ = id => document.getElementById(id);
+  let rows = Array.from({ length: N }, () => '0'.repeat(N));
+  let tool = '1';
+
+  const coloursFor = room => room === 1 ? 3 : room < 4 ? 4 : 5;     // RoomLayout.colours(forRoom:)
+  const room = () => Math.max(1, parseInt($('room').value) || 1);
+
+  function json() { return JSON.stringify({ name: $('name').value || undefined, room: room(), rows }, null, 2); }
+
+  // The same checks as the app, so a file that passes here loads there
+  function problem() {
+    const avail = coloursFor(room());
+    for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+      const ch = rows[r][c];
+      if (/[0-4]/.test(ch) && +ch >= avail) return `row ${r + 1}, column ${c + 1}: treasure ${ch} isn't in room ${room()} (it only has 0-${avail - 1})`;
+    }
+    return '';
+  }
+
+  function render() {
+    const avail = coloursFor(room());
+    $('palette').replaceChildren(...TOOLS.map(t => {
+      const b = document.createElement('button');
+      b.className = 'tool' + (t.ch === tool ? ' on' : ''); b.textContent = t.icon; b.style.background = t.bg;
+      b.title = t.ch; b.disabled = /[0-4]/.test(t.ch) && +t.ch >= avail;
+      b.onclick = () => { tool = t.ch; render(); };
+      return b;
+    }));
+    $('grid').replaceChildren(...rows.flatMap((row, r) => [...row].map((ch, c) => {
+      const d = document.createElement('div'); d.className = 'cell'; d.textContent = byCh[ch].icon; d.style.background = byCh[ch].bg;
+      d.dataset.r = r; d.dataset.c = c; return d;
+    })));
+    const p = problem();
+    $('msg').textContent = p || 'Looks good. This board will load in room ' + room() + '.';
+    $('msg').className = p ? 'bad' : 'ok';
+    $('json').value = json();
+  }
+
+  function paint(r, c) {
+    if (rows[r][c] === tool) return;
+    rows[r] = rows[r].slice(0, c) + tool + rows[r].slice(c + 1);
+    render();
+  }
+  // paint by clicking, or by dragging across cells
+  let down = false;
+  const hit = e => { const el = document.elementFromPoint(e.clientX, e.clientY); if (el && el.classList.contains('cell')) paint(+el.dataset.r, +el.dataset.c); };
+  $('grid').addEventListener('pointerdown', e => { down = true; hit(e); });
+  addEventListener('pointermove', e => { if (down) hit(e); });
+  addEventListener('pointerup', () => down = false);
+
+  $('room').oninput = render;
+  $('name').oninput = () => { $('json').value = json(); };
+  $('fill').onclick = () => { rows = rows.map(() => tool.repeat(N)); render(); };
+  $('copy').onclick = async () => { await navigator.clipboard.writeText($('json').value); $('msg').textContent = 'Copied.'; $('msg').className = 'ok'; };
+  $('download').onclick = () => {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([$('json').value], { type: 'application/json' }));
+    a.download = 'room-' + room() + '.json'; a.click(); URL.revokeObjectURL(a.href);
+  };
+  // editing or pasting the JSON loads it into the grid
+  $('json').oninput = () => {
+    try {
+      const j = JSON.parse($('json').value);
+      if (!Array.isArray(j.rows) || j.rows.length !== N || j.rows.some(r => typeof r !== 'string' || r.length !== N || /[^0-4RBKrbk]/.test(r))) throw new Error('rows must be ' + N + ' strings of ' + N + ' characters from 0-4, R, B, K');
+      rows = j.rows.map(r => r.toUpperCase()); $('room').value = j.room || 1; $('name').value = j.name || '';
+      const keep = $('json').value; render(); $('json').value = keep;
+    } catch (err) { $('msg').textContent = 'JSON: ' + err.message; $('msg').className = 'bad'; }
+  };
+  render();
+}
+</script>
+</body>
+</html>

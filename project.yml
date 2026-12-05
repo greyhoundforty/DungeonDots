@@ -36,6 +36,8 @@ targets:
         CFBundleDisplayName: Dungeon Dots
         UILaunchScreen: {}
         UIRequiresFullScreen: true             # no split-screen on iPad: the game owns the screen
+        UIFileSharingEnabled: true             # Documents/Rooms shows up in the Files app, for Dad's room files
+        LSSupportsOpeningDocumentsInPlace: true
         UIStatusBarHidden: true
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait

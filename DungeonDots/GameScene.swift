@@ -359,7 +359,14 @@ final class GameScene: SKScene {
             heartsLeft = Int((Double(hp) / (Double(maxHp) / Double(max(1, hearts.count)))).rounded(.up))
             resumed = true
         }
-        if !resumed { RoomSave.clear() }
+        if !resumed {
+            RoomSave.clear()
+            // Dad's hand-designed board for this room, if there is one (see RoomLayout)
+            if !lightMode, let layout = RoomLayouts.load(from: RoomLayouts.folder, n: N).layouts[room],
+               let tiles = try? layout.tiles(n: N) {
+                board.restore(tiles)
+            }
+        }
         saveDirty = false
         // every dot starts above the board so they all rain down into place
         for c in 0..<N {

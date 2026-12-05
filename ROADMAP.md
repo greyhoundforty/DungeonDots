@@ -60,7 +60,7 @@ Keep `AGENTS.md` design rules in mind: no fail state, no reading required, never
 
 - [ ] **TestFlight** (`dd-bol`): `mise run archive` + `xcrun altool`/App Store Connect upload, so the family iPad updates without a cable.
 - [ ] **Two-player pass-and-play** (`dd-hxf`): take turns bonking the same monster.
-- [ ] **Room editor for Dad** (`dd-b6t`): hand-design boards, saved as JSON and loadable in the app.
+- [x] **Room editor for Dad** (`dd-b6t`): hand-design boards, saved as JSON and loadable in the app. Paint a board in `web/editor.html`, save the JSON into the app's `Documents/Rooms` folder (Files app, or `mise run rooms`); that room then starts with the board. Format and rules in `RoomLayout.swift`; examples in `rooms/`.
 
 ## Done
 
