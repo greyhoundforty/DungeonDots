@@ -238,6 +238,8 @@ struct SettingsView: View {
     let onJump: (Int) -> Void
     @State private var room = 1
     @State private var confirmReset = false
+    /// Dad's boards found in Documents/Rooms. Read once when the card opens (not on every redraw).
+    @State private var boards: [RoomLayouts.Entry] = []
     private let ink = Color(hex: 0x1a0f1f)
 
     var body: some View {
@@ -253,6 +255,11 @@ struct SettingsView: View {
                 Toggle("Music", isOn: $state.music)
                 Toggle("Buzzing (iPhone)", isOn: $state.haptics)
                 Toggle("Two players (take turns)", isOn: $state.twoPlayer)
+
+                // Dad's boards (files in Documents/Rooms): tap one to switch it off or on
+                if !boards.isEmpty {
+                    BoardPickerRow(entries: boards, switches: $state.boardSwitches)
+                }
 
                 Divider().overlay(ink.opacity(0.4))
 
@@ -295,7 +302,104 @@ struct SettingsView: View {
             )
             .padding(24)
         }
-        .onAppear { room = state.level }
+        .onAppear {
+            room = state.level
+            boards = RoomLayouts.entries(from: RoomLayouts.folder, n: GameScene.boardSize).entries
+        }
+    }
+}
+
+// MARK: - Dad's boards in settings
+
+/// A sideways row of little pictures, one per board. Tap a picture to switch that board off (it dims and
+/// shows "Off") or back on. Switching off doesn't delete the file: the room just fills randomly again.
+struct BoardPickerRow: View {
+    let entries: [RoomLayouts.Entry]
+    @Binding var switches: BoardSwitches
+    private let ink = Color(hex: 0x1a0f1f)
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Dad's boards").accessibilityAddTraits(.isHeader)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 12) {
+                    ForEach(entries, id: \.file) { entry in
+                        tile(entry)
+                    }
+                }
+                .padding(.vertical, 4)
+            }
+        }
+    }
+
+    /// Light-puzzle boss rooms ignore boards, so a board aimed at one would do nothing: say so instead of "Room 8".
+    private func ignored(_ entry: RoomLayouts.Entry) -> Bool {
+        FlowPuzzle.isLightBoss(room: entry.layout.room, bossEvery: GameScene.bossEvery)
+    }
+
+    private func caption(_ entry: RoomLayouts.Entry, on: Bool) -> String {
+        if !on { return "Off" }
+        return ignored(entry) ? "Not used" : "Room \(entry.layout.room)"
+    }
+
+    private func tile(_ entry: RoomLayouts.Entry) -> some View {
+        let on = switches.isOn(entry.file)
+        let name = entry.layout.name ?? entry.file
+        return Button { switches.toggle(entry.file) } label: {
+            VStack(spacing: 4) {
+                BoardPreview(cells: entry.layout.preview(n: GameScene.boardSize))
+                    .frame(width: 66, height: 66)
+                Text(name).font(.system(size: 13, weight: .bold, design: .rounded))
+                    .lineLimit(1).minimumScaleFactor(0.75)      // long names shrink instead of touching the border
+                    .padding(.horizontal, 4)
+                Text(caption(entry, on: on))
+                    .font(.system(size: 12, weight: .semibold, design: .rounded))
+                    .foregroundStyle(on && !ignored(entry) ? ink.opacity(0.7) : Color(hex: 0xc2410c))
+            }
+            .frame(width: 84, height: 108)       // comfortably over the 44pt touch minimum
+            .opacity(on ? 1 : 0.45)
+            .background(RoundedRectangle(cornerRadius: 12).stroke(ink.opacity(on ? 0.5 : 0.25), lineWidth: 2))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(name), room \(entry.layout.room)")
+        .accessibilityValue(on ? "On" : "Off")
+        .accessibilityHint("Double tap to switch this board \(on ? "off" : "on")")
+    }
+}
+
+/// The picture of one board: a small grid of shapes. Shapes differ as well as colours (round treasure,
+/// grey square rubble, black bomb, gold diamond key), so it still reads in greyscale.
+struct BoardPreview: View {
+    let cells: [[BoardPreviewCell]]
+
+    var body: some View {
+        GeometryReader { geo in
+            let n = max(cells.count, 1)
+            let side = geo.size.width / CGFloat(n)
+            VStack(spacing: 0) {
+                ForEach(0..<cells.count, id: \.self) { r in
+                    HStack(spacing: 0) {
+                        ForEach(0..<cells[r].count, id: \.self) { c in
+                            cell(cells[r][c]).frame(width: side, height: side)
+                        }
+                    }
+                }
+            }
+        }
+        .accessibilityHidden(true)       // the button's label says what the board is
+    }
+
+    @ViewBuilder private func cell(_ kind: BoardPreviewCell) -> some View {
+        switch kind {
+        case .treasure(let t):
+            Circle().fill(Color(uiColor: Palette.items[t].base)).padding(1.5)
+        case .rubble:
+            RoundedRectangle(cornerRadius: 1.5).fill(Color(hex: 0x7a7a85)).padding(1.5)
+        case .bomb:
+            Circle().fill(Color(hex: 0x1a0f1f)).padding(1)
+        case .key:
+            Rectangle().fill(Color(hex: 0xf5c518)).rotationEffect(.degrees(45)).padding(3)
+        }
     }
 }
 
