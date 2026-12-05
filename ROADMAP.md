@@ -80,7 +80,9 @@ Keep `AGENTS.md` design rules in mind: no fail state, no reading required, never
   run as far as the exported `.ipa`.
 - [x] **Decide the web prototype's future** (`dd-bal`): frozen, iOS first (2026-12-05). `web/editor.html` stays maintained because it
   makes the boards the app loads. Un-freezing would need a bead per feature port.
-- **A start-card hint picture for light bosses** (`dd-365`). The web port of the light puzzle is dropped, since the web version is frozen.
+- [x] **A start-card hint picture for light bosses** (`dd-365`): the card before room 8, 16, ... shows a finger dragging a line between two
+  gems (`LightHint.swift`) with wording that fits the light puzzle. Static under Reduce Motion. The web port of the light puzzle is dropped
+  (web is frozen, `dd-bal`). Not checked: iPhone, landscape, Reduce Motion on a device, VoiceOver, the real iPad.
 - [x] **More of Dad's boards and an in-app way to pick them** (`dd-cli`): six new example boards in `rooms/` (rooms 1, 2, 4, 5, 6, 7) and a
   "Dad's boards" row in parent settings with an on/off switch per board (`BoardSwitches.swift`, `dd-boards-off`). Not checked: tapping a
   tile on a simulator (no tap tool), iPhone portrait, iPad landscape, VoiceOver, or on the real iPad.

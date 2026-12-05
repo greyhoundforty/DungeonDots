@@ -66,6 +66,8 @@ Stickers.swift        Pure sticker-collection rules (StickerBook); StickerBookVi
 MapView.swift         SwiftUI dungeon map shown after a room is cleared (replaces the old Next room card)
 FlowPuzzle.swift      Pure rules of the "power the light" boss puzzle (paths, cut/shrink, hint, solver, generator)
 LightLayer.swift      SKNode that draws that puzzle (gems, glowing paths, hint trail) and turns touches into moves
+LightHint.swift       The start-card picture before a light boss: pure `LightHintPlan` (route + timing, unit tested) and
+                      `LightHintView` (SwiftUI: a finger drags a line between two gems; static under Reduce Motion)
 GameState.swift       @Observable state shared by SwiftUI and the scene; saved in UserDefaults
                       (dd-level, dd-muted, dd-haptics, dd-stickers, dd-music, dd-room, dd-two, dd-monsterstyle, dd-boards-off)
 RoomSave.swift        Pure save of a half-played room (grid, hp, moves, boss weakness as JSON in `dd-room`); `GameScene` writes it
@@ -111,6 +113,8 @@ Each pair that first connects fires one beam (`fireBeam` -> `bonk(share, beam:)`
 (`FlowPuzzle.split`, last pair takes the remainder), paid once per colour so redrawing never hurts or heals. The room
 still ends through `win()`. Idle 5 s: the next pair's lights hop and a dotted route shows. Boards are solvable by
 construction (random non-touching walks, ends become the lights); `FlowPuzzle.solve` double-checks in tests.
+The start card for these rooms (`CardView`, `LightHintPlan.applies`) shows `LightHintView` and light-puzzle wording instead of
+the dot-board text.
 To see one: launch with `-dd-level 8` (e.g. `xcrun simctl launch <udid> dev.greyhoundforty.DungeonDots -dd-level 8`).
 
 **Board model:** `Board.grid[col][row]` holds a `Tile` (type + `rock`). Row 0 is the top. The scene keeps

@@ -179,6 +179,13 @@ struct CardView: View {
     let onGo: () -> Void
     private let ink = Color(hex: 0x1a0f1f)
 
+    /// Is the room this card starts a light-puzzle boss? Then the card shows how that puzzle is played. (This card
+    /// only appears on the start screen; after a win the map is shown instead.)
+    private var lightBossNext: Bool { LightHintPlan.applies(toRoom: state.level, bossEvery: GameScene.bossEvery) }
+    /// The start card says "connect matching treasures" and "make a square", which is wrong for the light
+    /// puzzle, so for a light boss it gets text that fits.
+    private var lightIntro: Bool { lightBossNext }
+
     /// The card's contents (title, text, Play button, style picker).
     private var content: some View {
         VStack(spacing: 12) {
@@ -186,11 +193,16 @@ struct CardView: View {
                 .font(.system(size: 44, weight: .black, design: .rounded))
                 .foregroundStyle(Color(hex: 0xc2410c))
                 .accessibilityAddTraits(.isHeader)
-            Text(state.cardBody)
+            Text(lightIntro ? "Connect each light to its twin. Every line zaps the monster!" : state.cardBody)
                 .font(.system(size: 19, weight: .bold, design: .rounded))
-            Text(state.cardNote)
-                .font(.system(size: 16, weight: .semibold, design: .rounded))
-                .opacity(0.75)
+            if lightBossNext {
+                LightHintView()          // a finger drags a line from one light to its twin
+            }
+            if !lightIntro {
+                Text(state.cardNote)
+                    .font(.system(size: 16, weight: .semibold, design: .rounded))
+                    .opacity(0.75)
+            }
             Button {
                 Synth.shared.wake()
                 onGo()
