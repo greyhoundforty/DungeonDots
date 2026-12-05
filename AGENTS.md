@@ -150,8 +150,8 @@ JavaScript syntax check: extract the `<script>` block and run `node --check`.
 
 | Feature | Native | Web |
 |---|---|---|
-| Anime-style monsters (big eyes, blush, ahoge, sweat drop) | ✅ | ❌ older cartoon style |
-| Monster materials (gel, stone, spirit, fur, plush, scales: `MonsterSpec.Material`; `DD_CLASSIC_ART=1` shows the old art) | ✅ | ❌ |
+| Anime-style monsters (big eyes, blush, ahoge, sweat drop) | ✅ | ✅ |
+| Monster materials (gel, stone, spirit, fur, plush, scales: `MonsterSpec.Material`; `DD_CLASSIC_ART=1` shows the old art) | ✅ | ❌ (`dd-5ms`) |
 | Hearts + damage stages | ✅ | ✅ |
 | Bonk feedback (floating -N number, white flash per hit) | ✅ | ❌ |
 | Boss rooms (crown, weakness ×3, stomp rubble) | ✅ | ✅ |
