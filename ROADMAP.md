@@ -80,7 +80,9 @@ Keep `AGENTS.md` design rules in mind: no fail state, no reading required, never
   run as far as the exported `.ipa`.
 - **Port features to the web version** where it is cheap (see the version-gap table in `AGENTS.md`): bonk numbers, entrance,
   bomb and key, world themes. Or decide the web prototype is frozen.
-- **A start-card hint picture for light bosses**, and a web port of the light puzzle.
+- [x] **A start-card hint picture for light bosses** (`dd-365`): the card before room 8, 16, ... shows a finger dragging a line between two
+  gems (`LightHint.swift`) with wording that fits the light puzzle. Static under Reduce Motion. The web port of the light puzzle is dropped
+  (web is frozen, `dd-bal`). Not checked: iPhone, landscape, Reduce Motion on a device, VoiceOver, the real iPad.
 - **More of Dad's boards** in `rooms/`, and an in-app way to pick them (today a file in `Documents/Rooms` is picked up by room number).
 - [x] **Pixel and voxel versions of the new silhouettes** (`dd-bl1`): checked on the iPad mini 26.2 simulator for the boss versions of
   Gloop (room 4), Rocky (20) and Boo (28); crown, eyes, blush and outline all survive the pixel and voxel conversion. Not checked:

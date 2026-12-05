@@ -91,7 +91,8 @@ final class GameScene: SKScene {
 
     // Rules you might want to tweak
     let N = 6                    // board is N x N
-    let bossEvery = 4            // every 4th room is a boss
+    static let bossEvery = 4     // every 4th room is a boss (static so the settings board list can spot light-boss rooms)
+    let bossEvery = GameScene.bossEvery
     let stompEvery = 3           // a boss stomps after every 3rd move
     let maxRocks = 8             // never more rubble than this
     let keyChance = 0.03         // chance each new treasure is a key (one at a time); drop it to the bottom row for a bonus chest
