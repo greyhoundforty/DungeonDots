@@ -391,6 +391,10 @@ final class GameScene: SKScene {
         layout()
 
         guard intro else { return }
+        // the monster arrives: drops in (bosses walk in). Play isn't blocked while it does.
+        monster?.enter(EntrancePlan.make(boss: spec.boss), fromRight: Bool.random(),
+                       onStep: { [weak self] in self?.shake(0.12); Haptics.tick() },
+                       onLand: { [weak self] in if self?.spec.boss == true { self?.shake(0.3); Haptics.thump() } })
         state.screen = .playing
         if spec.boss {
             showBanner("BOSS!")

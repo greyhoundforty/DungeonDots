@@ -69,6 +69,7 @@ RoomSave.swift        Pure save of a half-played room (grid, hp, moves, boss wea
 Board.swift           Pure rules, no SpriteKit: Tile grid, findPair, ensureMove, clear + gravity, rubble
 GameScene.swift       SKScene: layout (portrait / iPad landscape), touches → chain, clearing,
                       gravity, flyers → bonk(), hearts, boss stomp, effects
+Entrance.swift        Pure timing of a monster's arrival (`EntrancePlan`); `MonsterNode.enter` animates it
 Monster.swift         MonsterSpec (data) · MonsterArt (drawing) · MonsterNode (animated puppet:
                       blink, gaze, wings, hit face, damage stages via setHealth)
 Art.swift             Palette, Tone, PathBuilder, cel(), treasures, rubble, bricks, slab, torch,
@@ -160,6 +161,7 @@ JavaScript syntax check: extract the `<script>` block and run `node --check`.
 | Hearts + damage stages | ✅ | ✅ |
 | Bonk feedback (floating -N number, white flash per hit) | ✅ | ❌ |
 | Mid-room save (closing the app keeps the grid, hp and moves) | ✅ | ❌ |
+| Monster entrance (drop-in, bounce, wave; bosses walk in slowly) | ✅ | ❌ |
 | Boss rooms (crown, weakness ×3, stomp rubble) | ✅ | ✅ |
 | iPad landscape layout | ✅ | ❌ portrait only |
 | Haptics | ✅ (iPhone) | ❌ |

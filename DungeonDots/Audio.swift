@@ -193,6 +193,12 @@ final class Synth {
     func lightOn() { tone(scale[4], 0.2, vol: 0.12); tone(scale[7], 0.35, vol: 0.12, delay: 0.09) }
     /// The beam leaving a finished path for the monster
     func beam() { tone(500, 0.4, .saw, vol: 0.06, slideTo: 1700); tone(1000, 0.3, .triangle, vol: 0.08, delay: 0.1, slideTo: 2000) }
+    /// A monster landing after its drop-in: a soft thump
+    func land() { tone(150, 0.14, .triangle, vol: 0.12, slideTo: 70) }
+    /// A boss's footstep: heavy and low
+    func step() { tone(90, 0.1, .square, vol: 0.07, slideTo: 55) }
+    /// A friendly little "hello!" as the monster waves
+    func hello() { tone(scale[2], 0.1, vol: 0.1); tone(scale[5], 0.16, vol: 0.1, delay: 0.1) }
     func crumble() { tone(300, 0.12, .square, vol: 0.05, slideTo: 120) }
     func roar() { tone(130, 0.55, .saw, vol: 0.12, slideTo: 55); tone(98, 0.55, .square, vol: 0.06, delay: 0.05, slideTo: 45) }
     func fanfare(delay: Double = 0) {

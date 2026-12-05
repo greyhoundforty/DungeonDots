@@ -595,6 +595,8 @@ final class MonsterNode: SKNode {
     static let S = MonsterArt.S
     let spec: MonsterSpec
 
+    private let introNode = SKNode()        // moves during the entrance (drop-in or walk-in); everything else hangs off it
+    private let shadow = SKSpriteNode(texture: MonsterArt.shadow)
     private let sizer = SKNode()            // shrinks as the monster loses health
     private let rig = SKNode()              // everything that bobs and squashes (not the floor shadow)
     private let hurtLayer = SKNode()        // bandages, tears and dizzy stars get added here
@@ -616,9 +618,9 @@ final class MonsterNode: SKNode {
         super.init()
         let S = Self.S
 
-        let shadow = SKSpriteNode(texture: MonsterArt.shadow)
         shadow.position = CGPoint(x: 0, y: -0.9 * S)
-        addChild(sizer)
+        addChild(introNode)
+        introNode.addChild(sizer)
         sizer.addChild(shadow)
         sizer.addChild(rig)
 
@@ -695,6 +697,60 @@ final class MonsterNode: SKNode {
         look(atLocal: CGPoint(x: 0, y: -400))
     }
     required init?(coder: NSCoder) { fatalError("not used") }
+
+    // MARK: Entrance
+
+    /// Play the arrival (see `EntrancePlan`). `onStep` fires for each boss footstep and `onLand` when it arrives,
+    /// so the scene can shake the screen. With Reduce Motion on, the monster just fades in.
+    func enter(_ plan: EntrancePlan, fromRight: Bool = false, onStep: @escaping () -> Void = {}, onLand: @escaping () -> Void = {}) {
+        introNode.removeAllActions()
+        if UIAccessibility.isReduceMotionEnabled {
+            introNode.alpha = 0
+            introNode.run(.fadeIn(withDuration: 0.3))
+            return
+        }
+        // a quick squash and stretch back to normal, used for landings
+        func squash(_ x: CGFloat, _ y: CGFloat) -> SKAction {
+            .sequence([.scaleX(to: x, y: y, duration: 0.07), .scale(to: 1, duration: 0.14)])
+        }
+        if plan.boss {
+            introNode.position = CGPoint(x: (fromRight ? 1 : -1) * plan.walkFrom, y: 0)
+            let walk = SKAction.moveTo(x: 0, duration: plan.travel)
+            walk.timingMode = .easeOut
+            let waddle = SKAction.repeat(.sequence([.rotate(toAngle: 0.07, duration: 0.2), .rotate(toAngle: -0.07, duration: 0.2)]),
+                                         count: max(1, Int(plan.travel / 0.4)))
+            var parts: [SKAction] = [walk, waddle]
+            for t in plan.stepTimes {
+                parts.append(.sequence([.wait(forDuration: t), .run { Synth.shared.step(); onStep() }]))
+            }
+            introNode.run(.sequence([
+                .group(parts),
+                .rotate(toAngle: 0, duration: 0.05),
+                .run { Synth.shared.land(); onLand() },       // the big stomp when it arrives
+                squash(1.35, 0.65),
+            ]))
+        } else {
+            introNode.position = CGPoint(x: 0, y: plan.dropFrom)
+            shadow.alpha = 0                                  // the floor shadow appears when it lands
+            let fall = SKAction.moveTo(y: 0, duration: plan.travel)
+            fall.timingMode = .easeIn
+            let up = SKAction.moveBy(x: 0, y: 45, duration: 0.14), down = SKAction.moveBy(x: 0, y: -45, duration: 0.14)
+            up.timingMode = .easeOut; down.timingMode = .easeIn
+            let wave = SKAction.sequence([.rotate(toAngle: 0.14, duration: 0.1), .rotate(toAngle: -0.14, duration: 0.1),
+                                          .rotate(toAngle: 0.1, duration: 0.1), .rotate(toAngle: 0, duration: 0.1)])
+            introNode.run(.sequence([
+                fall,
+                .run { [weak self] in
+                    Synth.shared.land(); onLand()
+                    self?.shadow.run(.fadeIn(withDuration: 0.15))
+                },
+                squash(1.3, 0.72),
+                up, down, squash(1.12, 0.9),                  // one little bounce
+                .run { Synth.shared.hello() },
+                wave,
+            ]))
+        }
+    }
 
     private func blink() {
         for eye in eyeHolders {
