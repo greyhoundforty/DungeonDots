@@ -132,10 +132,13 @@ final class GameScene: SKScene {
     private var monster: MonsterNode?
     private var chest: SKNode?
     private var bubble: SKNode?
-    private var hp = 10, maxHp = 10
+    private var hp = 10 { didSet { saveDirty = true } }
+    private var maxHp = 10
     private var shownHp: CGFloat = 10          // health bar slides toward hp smoothly
     private var won = false
-    private var moves = 0
+    private var moves = 0 { didSet { saveDirty = true } }
+    /// Something changed since the room was last saved (see `saveRoomIfNeeded`)
+    private var saveDirty = false
     private var idle: TimeInterval = 0
     private var lastTime: TimeInterval = 0
     private var hint: [Cell]?
@@ -193,7 +196,7 @@ final class GameScene: SKScene {
             // layout() may already have run (resizing the scene calls it) before the torches existed
             tintTorch(t, World.forRoom(state.level, bossEvery: bossEvery))
         }
-        startLevel(intro: false)    // build the board behind the start card
+        startLevel(intro: false, resume: true)    // build the board (or the saved one) behind the start card
     }
     required init?(coder: NSCoder) { fatalError("not used") }
 
@@ -317,7 +320,9 @@ final class GameScene: SKScene {
 
     // MARK: - Levels
 
-    func startLevel(intro: Bool = true) {
+    /// `resume`: pick up the half-played room saved by `saveRoomIfNeeded` (same room only). Anything else
+    /// (the map door, jumping rooms in settings) is a fresh start and forgets the old save.
+    func startLevel(intro: Bool = true, resume: Bool = false) {
         let room = state.level
         colors = room == 1 ? 3 : (room < 4 ? 4 : 5)     // room 1 is extra easy: only 3 treasure types
         spec = MonsterSpec.forRoom(room, bossEvery: bossEvery)
@@ -346,6 +351,16 @@ final class GameScene: SKScene {
         dotLayer.removeAllChildren()
         dots = [:]
         board = Board(n: N, colors: colors, maxRocks: maxRocks, maxGoo: maxGoo, keyChance: keyChance)
+        var resumed = false
+        if resume, !lightMode, let saved = RoomSave.read(),
+           saved.isValid(level: room, n: N, colors: colors, maxHp: maxHp), board.restore(saved.tiles) {
+            hp = saved.hp; moves = saved.moves; spec.weak = saved.weak
+            shownHp = CGFloat(hp)
+            heartsLeft = Int((Double(hp) / (Double(maxHp) / Double(max(1, hearts.count)))).rounded(.up))
+            resumed = true
+        }
+        if !resumed { RoomSave.clear() }
+        saveDirty = false
         // every dot starts above the board so they all rain down into place
         for c in 0..<N {
             for r in 0..<N { addDot(for: board.grid[c][r], y: CGFloat(r - N - 1) - CGFloat(c) * 0.3) }
@@ -371,6 +386,7 @@ final class GameScene: SKScene {
             hudLayer.addChild(b)
             bubble = b
         }
+        if resumed { m.setHealth(CGFloat(hp) / CGFloat(maxHp)) }
         state.enterRoom(spec)
         layout()
 
@@ -438,6 +454,7 @@ final class GameScene: SKScene {
 
         shownHp += (CGFloat(hp) - shownHp) * min(1, CGFloat(dt) * 10)
         updateHearts()
+        saveRoomIfNeeded()
 
         // Hint: after a few quiet seconds, two matching dots start hopping
         if lightMode, state.screen == .playing, !won { lightLayer.tick(dt) }
@@ -881,8 +898,20 @@ final class GameScene: SKScene {
         ]))
     }
 
+    /// Write the room to disk once things have gone quiet after a change (a move, a bonk, a boss attack).
+    /// Waiting for `settled` means we never save a board that is mid-fall, and a saved hp is the real one.
+    /// Light-puzzle bosses aren't saved (they restart fresh), and a won room has nothing to resume.
+    private func saveRoomIfNeeded() {
+        guard saveDirty, !won, !lightMode, state.screen == .playing, !dragging, settled,
+              abs(shownHp - CGFloat(hp)) < 0.5 else { return }
+        saveDirty = false
+        RoomSave.write(RoomSnapshot(level: state.level, colors: colors, hp: hp, maxHp: maxHp,
+                                    moves: moves, weak: spec.weak, tiles: board.snapshotTiles()))
+    }
+
     private func win() {
         won = true
+        RoomSave.clear()
         let beat = spec
         bubble?.run(.sequence([.fadeOut(withDuration: 0.2), .removeFromParent()]))
         bubble = nil
