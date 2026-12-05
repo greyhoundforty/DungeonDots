@@ -78,9 +78,9 @@ Keep `AGENTS.md` design rules in mind: no fail state, no reading required, never
   and whether the entrance and Reduce Motion behave.
 - **First real `mise run upload`** to TestFlight. It needs the app record in App Store Connect and an API key; it has only been
   run as far as the exported `.ipa`.
-- **Port features to the web version** where it is cheap (see the version-gap table in `AGENTS.md`): bonk numbers, entrance,
-  bomb and key, world themes. Or decide the web prototype is frozen.
-- **A start-card hint picture for light bosses**, and a web port of the light puzzle.
+- [x] **Decide the web prototype's future** (`dd-bal`): frozen, iOS first (2026-12-05). `web/editor.html` stays maintained because it
+  makes the boards the app loads. Un-freezing would need a bead per feature port.
+- **A start-card hint picture for light bosses** (`dd-365`). The web port of the light puzzle is dropped, since the web version is frozen.
 - **More of Dad's boards** in `rooms/`, and an in-app way to pick them (today a file in `Documents/Rooms` is picked up by room number).
 - [x] **Pixel and voxel versions of the new silhouettes** (`dd-bl1`): checked on the iPad mini 26.2 simulator for the boss versions of
   Gloop (room 4), Rocky (20) and Boo (28); crown, eyes, blush and outline all survive the pixel and voxel conversion. Not checked:

@@ -15,10 +15,12 @@ There are two versions that should stay feature-matched:
 | Version | Where | Tech |
 |---|---|---|
 | **Native iOS/iPadOS app** (main) | `DungeonDots/` | Swift, SpriteKit (game) + SwiftUI (shell), iOS 17+ |
-| Web prototype | `web/index.html` | One self-contained HTML file, canvas 2D, no dependencies |
+| Web prototype (**frozen**) | `web/index.html` | One self-contained HTML file, canvas 2D, no dependencies |
 
-New features land in the native app first. Port them to the web version when it's cheap, and
-record any gap under "Version gaps" below.
+**The web prototype is frozen (decided 2026-12-05, `dd-bal`): this project is iOS first.** Don't port new features to
+`web/index.html` and don't add rows to "Version gaps" for new work; fix it only if it breaks. The table below records where it
+stopped. `web/editor.html` is NOT frozen: it makes the boards the iOS app loads, so keep it matching the board format.
+To un-freeze, make a bead for the specific port.
 
 ## Design rules for a 5-year-old (don't break these)
 
