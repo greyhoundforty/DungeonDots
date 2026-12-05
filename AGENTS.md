@@ -15,10 +15,12 @@ There are two versions that should stay feature-matched:
 | Version | Where | Tech |
 |---|---|---|
 | **Native iOS/iPadOS app** (main) | `DungeonDots/` | Swift, SpriteKit (game) + SwiftUI (shell), iOS 17+ |
-| Web prototype | `web/index.html` | One self-contained HTML file, canvas 2D, no dependencies |
+| Web prototype (**frozen**) | `web/index.html` | One self-contained HTML file, canvas 2D, no dependencies |
 
-New features land in the native app first. Port them to the web version when it's cheap, and
-record any gap under "Version gaps" below.
+**The web prototype is frozen (decided 2026-12-05, `dd-bal`): this project is iOS first.** Don't port new features to
+`web/index.html` and don't add rows to "Version gaps" for new work; fix it only if it breaks. The table below records where it
+stopped. `web/editor.html` is NOT frozen: it makes the boards the iOS app loads, so keep it matching the board format.
+To un-freeze, make a bead for the specific port.
 
 ## Design rules for a 5-year-old (don't break these)
 
@@ -242,10 +244,10 @@ a room, the later file name wins, and switching it off hands the room to the ear
 
 - **Tasks live in beads (`bd`)**, prefix `dd-`. Don't keep TODO lists in markdown. `ROADMAP.md` is a
   readable snapshot with bead IDs, so check `bd` for the live state.
-- **Backlog:** run `bd ready`. The 28 original beads, `dd-bl1` (style check) and `dd-cli` (board picker) are closed; the
-  2026-12-05 follow-ups `dd-7jb`, `dd-dkv`, `dd-365` and `dd-bal` are open. The beads database was last pushed to the Dolt
-  remote on 2026-12-05 (`bd dolt push`). "Ideas for next" at the bottom of `ROADMAP.md` lists what could come next; make a
-  bead (`bd create`) before starting one.
+- **Backlog:** run `bd ready` (it is the live list; this file doesn't name open beads, so it can't go stale). As of
+  2026-12-05 the work that needs the owner is the first TestFlight upload (`dd-7jb`) and the iPad play-test (`dd-dkv`). The beads
+  database was last pushed to the Dolt remote on 2026-12-05 (`bd dolt push`). "Ideas for next" at the bottom of `ROADMAP.md`
+  lists what could come next; make a bead (`bd create`) before starting one.
 - **Start:** `bd prime`, then `bd ready`. Claim work with `bd update <id> --claim`, finish with `bd close <id> --reason "…"`.
 - **Git:** `origin` is `git@github.com:greyhoundforty/DungeonDots.git`, default branch `main`. Beads syncs through a Dolt remote
   on that git remote (`refs/dolt/data`, pushed with `bd dolt push`). Sessions work in `.claude/worktrees/<name>`; the main

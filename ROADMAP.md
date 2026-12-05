@@ -78,8 +78,8 @@ Keep `AGENTS.md` design rules in mind: no fail state, no reading required, never
   and whether the entrance and Reduce Motion behave.
 - **First real `mise run upload`** to TestFlight. It needs the app record in App Store Connect and an API key; it has only been
   run as far as the exported `.ipa`.
-- **Port features to the web version** where it is cheap (see the version-gap table in `AGENTS.md`): bonk numbers, entrance,
-  bomb and key, world themes. Or decide the web prototype is frozen.
+- [x] **Decide the web prototype's future** (`dd-bal`): frozen, iOS first (2026-12-05). `web/editor.html` stays maintained because it
+  makes the boards the app loads. Un-freezing would need a bead per feature port.
 - [x] **A start-card hint picture for light bosses** (`dd-365`): the card before room 8, 16, ... shows a finger dragging a line between two
   gems (`LightHint.swift`) with wording that fits the light puzzle. Static under Reduce Motion. The web port of the light puzzle is dropped
   (web is frozen, `dd-bal`). Not checked: iPhone, landscape, Reduce Motion on a device, VoiceOver, the real iPad.
