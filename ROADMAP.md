@@ -59,7 +59,7 @@ Keep `AGENTS.md` design rules in mind: no fail state, no reading required, never
 ## Later / maybe
 
 - [ ] **TestFlight** (`dd-bol`): `mise run archive` + `xcrun altool`/App Store Connect upload, so the family iPad updates without a cable.
-- [ ] **Two-player pass-and-play** (`dd-hxf`): take turns bonking the same monster.
+- [x] **Two-player pass-and-play** (`dd-hxf`): take turns bonking the same monster. A parent switches it on in settings; each move (or each beam in a light-puzzle boss) passes the turn, and a flame / drop badge in the top-left corner shows whose go it is. No scores, nobody loses.
 - [ ] **Room editor for Dad** (`dd-b6t`): hand-design boards, saved as JSON and loadable in the app.
 
 ## Done

@@ -90,6 +90,9 @@ struct HUDView: View {
                     .padding(.horizontal, 64)        // keep clear of the sound button
                     .opacity(state.screen == .won ? 0 : 1)   // the map shows its own title; two would overlap
                 HStack {
+                    if state.twoPlayer && state.screen == .playing {
+                        TurnBadge(player: state.turns.current)
+                    }
                     Spacer()
                     // Tap = mute. Hold for 2 seconds = parent settings. It's a plain view with two
                     // gestures rather than a Button, because a Button swallows the long press.
@@ -119,6 +122,27 @@ struct HUDView: View {
             .padding(.top, 6)
             Spacer()
         }
+    }
+}
+
+/// Whose go it is in two-player mode, shown with a colour and a picture (no reading needed): player one is an
+/// orange flame, player two a blue drop. It pops each time the turn changes.
+struct TurnBadge: View {
+    let player: Int
+
+    var body: some View {
+        let colour = player == 0 ? Color(hex: 0xff8a2a) : Color(hex: 0x3f8cff)
+        Image(systemName: player == 0 ? "flame.fill" : "drop.fill")
+            .font(.system(size: 22, weight: .bold))
+            .foregroundStyle(.white)
+            .frame(width: 48, height: 48)
+            .background(RoundedRectangle(cornerRadius: 14).fill(colour))
+            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color(hex: 0x1a0f1f), lineWidth: 3))
+            .id(player)                                          // a new view per player, so it pops in
+            .transition(.scale(scale: 0.4).combined(with: .opacity))
+            .animation(.spring(duration: 0.3, bounce: 0.5), value: player)
+            .accessibilityElement()
+            .accessibilityLabel(player == 0 ? "Player one's turn" : "Player two's turn")
     }
 }
 
@@ -216,6 +240,7 @@ struct SettingsView: View {
                 Toggle("Sound", isOn: Binding(get: { !state.muted }, set: { state.muted = !$0 }))
                 Toggle("Music", isOn: $state.music)
                 Toggle("Buzzing (iPhone)", isOn: $state.haptics)
+                Toggle("Two players (take turns)", isOn: $state.twoPlayer)
 
                 Divider().overlay(ink.opacity(0.4))
 
