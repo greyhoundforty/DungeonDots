@@ -24,6 +24,9 @@ struct ContentView: View {
                     // 60fps is plenty for this game and saves battery on 120Hz iPads
                     SpriteView(scene: scene, preferredFramesPerSecond: 60)
                         .ignoresSafeArea()
+                        // The board is drag-to-play, so VoiceOver can't play it; at least say what it is and how the monster is doing.
+                        .accessibilityLabel("Dungeon Dots game board")
+                        .accessibilityValue(state.healthSummary)
                         // When the room is cleared the whole scene (dots included) goes hazy and grey
                         // so the dungeon map can pop in front of it in full colour.
                         .blur(radius: state.screen == .won ? 7 : 0)
@@ -138,6 +141,10 @@ struct OutlinedText: View {
         }
         .lineLimit(1)
         .minimumScaleFactor(0.6)
+        // The 8 ink copies would make VoiceOver read the text 9 times: read it once, as a heading.
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(text)
+        .accessibilityAddTraits(.isHeader)
     }
 }
 
@@ -155,6 +162,7 @@ struct CardView: View {
                 Text(state.cardTitle)
                     .font(.system(size: 44, weight: .black, design: .rounded))
                     .foregroundStyle(Color(hex: 0xc2410c))
+                    .accessibilityAddTraits(.isHeader)
                 Text(state.cardBody)
                     .font(.system(size: 19, weight: .bold, design: .rounded))
                 Text(state.cardNote)
@@ -180,6 +188,8 @@ struct CardView: View {
                     .background(RoundedRectangle(cornerRadius: 26).fill(ink).offset(y: 10))   // hard cel shadow
             )
             .padding(24)
+            .accessibilityElement(children: .contain)
+            .accessibilityAddTraits(.isModal)       // VoiceOver stays on the card until it's dismissed
         }
     }
 }
@@ -201,6 +211,7 @@ struct SettingsView: View {
                 Text("For grown-ups")
                     .font(.system(size: 30, weight: .black, design: .rounded))
                     .foregroundStyle(Color(hex: 0xc2410c))
+                    .accessibilityAddTraits(.isHeader)
 
                 Toggle("Sound", isOn: Binding(get: { !state.muted }, set: { state.muted = !$0 }))
                 Toggle("Music", isOn: $state.music)

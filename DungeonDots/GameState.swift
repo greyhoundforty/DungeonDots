@@ -12,6 +12,9 @@ final class GameState {
 
     var screen: Screen = .start
 
+    /// Spoken by VoiceOver for the game board, e.g. "Monster has 3 of 5 hearts left". The scene keeps it current.
+    var healthSummary = ""
+
     /// Current room. Saved so he carries on where he left off.
     var level: Int {
         didSet { UserDefaults.standard.set(level, forKey: Self.levelKey) }
