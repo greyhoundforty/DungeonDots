@@ -65,10 +65,12 @@ MapView.swift         SwiftUI dungeon map shown after a room is cleared (replace
 FlowPuzzle.swift      Pure rules of the "power the light" boss puzzle (paths, cut/shrink, hint, solver, generator)
 LightLayer.swift      SKNode that draws that puzzle (gems, glowing paths, hint trail) and turns touches into moves
 GameState.swift       @Observable state shared by SwiftUI and the scene; saved in UserDefaults
-                      (dd-level, dd-muted, dd-haptics, dd-stickers, dd-music, dd-room, dd-monsterstyle)
+                      (dd-level, dd-muted, dd-haptics, dd-stickers, dd-music, dd-room, dd-two, dd-monsterstyle)
 RoomSave.swift        Pure save of a half-played room (grid, hp, moves, boss weakness as JSON in `dd-room`); `GameScene` writes it
                       once the board settles after a change, resumes it on launch / Play, clears it on a fresh start or a win.
                       Light-puzzle boss rooms aren't saved. Invalid or mismatched saves are ignored.
+Turns.swift           Pure two-player turn order (`TurnOrder`); `GameState.twoPlayer` (`dd-two`, parent settings) turns it on,
+                      `GameScene.finishMove()` passes the turn, `TurnBadge` (flame = player one, drop = player two) shows it
 Board.swift           Pure rules, no SpriteKit: Tile grid, findPair, ensureMove, clear + gravity, rubble
 GameScene.swift       SKScene: layout (portrait / iPad landscape), touches → chain, clearing,
                       gravity, flyers → bonk(), hearts, boss stomp, effects
@@ -123,10 +125,18 @@ mise run build               # compile for the simulator (use this to verify cha
 mise run test                # unit tests for Board (XCTest, runs on the simulator)
 mise run sim                 # build, install, launch in the iPad simulator ($SIM_NAME)
 DEVICE=helio mise run device # build, install, launch on the paired iPad mini (unlock it first)
+mise run archive             # Release archive + App Store Connect .ipa in build/export (build number = timestamp)
+ASC_KEY_ID=… ASC_ISSUER_ID=… mise run upload   # archive, then upload to TestFlight with an App Store Connect API key
 mise run open                # open in Xcode
 mise run clean
 LABEL=after mise run contact # web monsters -> contact sheets in build/contact/ (needs python3 with playwright + pillow)
 ```
+
+**TestFlight (`dd-bol`):** needs a paid developer account, the app created in App Store Connect with bundle ID
+`dev.greyhoundforty.DungeonDots`, and an API key (App Store Connect > Users and Access > Integrations > Keys) saved as
+`~/.appstoreconnect/private_keys/AuthKey_<ASC_KEY_ID>.p8`. `mise run archive` stamps `CFBundleVersion` from
+`$BUILD_NUMBER` (default: the time), because every upload needs a higher number than the last. It is verified up to the
+exported `.ipa`; the upload step itself has not been run yet. `MARKETING_VERSION` in `project.yml` is the visible version.
 
 **Signing:** the Team ID lives in `mise.local.toml` (git-ignored, read by mise as `$DEVELOPMENT_TEAM`).
 `mise run gen` rewrites `Config/Local.xcconfig` from that value, so if the variable is missing the team
@@ -165,9 +175,10 @@ JavaScript syntax check: extract the `<script>` block and run `node --check`.
 | Feature | Native | Web |
 |---|---|---|
 | Anime-style monsters (big eyes, blush, ahoge, sweat drop) | ✅ | ✅ |
-| Monster materials (gel, stone, spirit, fur, plush, scales: `MonsterSpec.Material`; `DD_CLASSIC_ART=1` shows the old art) | ✅ | ❌ (`dd-5ms`) |
+| Monster materials (gel, stone, spirit, fur, plush, scales: `MonsterSpec.Material`; `DD_CLASSIC_ART=1` shows the old art) | ✅ | ✅ (`mat` on each `MONSTERS` entry) |
 | Hearts + damage stages | ✅ | ✅ |
 | Bonk feedback (floating -N number, white flash per hit) | ✅ | ❌ |
+| Two-player pass-and-play (take turns, one move each; flame / drop badge) | ✅ | ❌ |
 | Mid-room save (closing the app keeps the grid, hp and moves) | ✅ | ❌ |
 | Monster entrance (drop-in, bounce, wave; bosses walk in slowly) | ✅ | ❌ |
 | Boss rooms (crown, weakness ×3, stomp rubble) | ✅ | ✅ |

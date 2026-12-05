@@ -332,6 +332,7 @@ final class GameScene: SKScene {
         shownHp = CGFloat(hp)
         buildHearts()
         won = false; moves = 0; idle = 0
+        state.resetTurns()                          // every room starts with player one
         path = []; loop = false; dragging = false; hint = nil
         lightMode = FlowPuzzle.isLightBoss(room: room, bossEvery: bossEvery)
         dotLayer.isHidden = lightMode
@@ -650,10 +651,18 @@ final class GameScene: SKScene {
         finishMove()
     }
 
+    /// Two-player pass-and-play: a move is over, so it's the other player's go (a soft blip and the badge flips).
+    private func passTurn() {
+        guard state.twoPlayer else { return }
+        state.passTurn()
+        Synth.shared.peek()
+    }
+
     /// Count the move; bosses stomp after every few
     private func finishMove() {
         revealGhosts()                              // anything the ghost hid last time is back now
         moves += 1
+        passTurn()
         if spec.boss && moves % stompEvery == 0 {
             run(.sequence([.wait(forDuration: 0.7), .run { [weak self] in self?.stomp() }]))
         }
@@ -810,6 +819,7 @@ final class GameScene: SKScene {
         guard !won, boltsFired < bolts.count else { return }
         let dmg = bolts[boltsFired]
         boltsFired += 1
+        passTurn()                                  // in the light puzzle each beam is one turn
         let colour = Palette.items[lightLayer.puzzle.pairs[pair].color]
         Synth.shared.beam()
         burst(at: start, color: colour.light, count: 10, power: 1.2)

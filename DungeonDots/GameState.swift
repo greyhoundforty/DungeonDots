@@ -47,6 +47,21 @@ final class GameState {
         didSet { monsterStyle.save() }
     }
 
+    /// Two-player pass-and-play (parents switch it on in settings): the players take turns, one move each. Saved.
+    var twoPlayer: Bool {
+        didSet {
+            turns.setPlayers(twoPlayer ? 2 : 1)
+            UserDefaults.standard.set(twoPlayer, forKey: Self.twoPlayerKey)
+        }
+    }
+    /// Whose go it is (0 = player one, 1 = player two). Drives the badge in the top corner.
+    private(set) var turns = TurnOrder()
+
+    /// A move just finished: pass the device on. Does nothing in one-player games.
+    func passTurn() { turns.next() }
+    /// A new room: player one starts.
+    func resetTurns() { turns.reset() }
+
     /// Stickers he has found (one drops from every chest). Saved.
     var stickers: StickerBook {
         didSet { UserDefaults.standard.set(stickers.saved, forKey: Self.stickersKey) }
@@ -76,6 +91,7 @@ final class GameState {
     private static let hapticsKey = "dd-haptics"
     private static let stickersKey = "dd-stickers"
     private static let musicKey = "dd-music"
+    private static let twoPlayerKey = "dd-two"
 
     init() {
         let saved = UserDefaults.standard.integer(forKey: Self.levelKey)   // 0 if never saved
@@ -86,6 +102,8 @@ final class GameState {
         stickers = StickerBook(collected: Set(UserDefaults.standard.array(forKey: Self.stickersKey) as? [Int] ?? []))
         music = UserDefaults.standard.object(forKey: Self.musicKey) as? Bool ?? true
         monsterStyle = MonsterStyle.load()
+        twoPlayer = UserDefaults.standard.bool(forKey: Self.twoPlayerKey)
+        turns = TurnOrder(players: twoPlayer ? 2 : 1)     // (property observers don't run inside init)
         Synth.shared.musicEnabled = music
         Synth.shared.muted = muted      // (every property must be set before self is used)
         Haptics.enabled = haptics
