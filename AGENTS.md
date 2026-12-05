@@ -65,10 +65,14 @@ MapView.swift         SwiftUI dungeon map shown after a room is cleared (replace
 FlowPuzzle.swift      Pure rules of the "power the light" boss puzzle (paths, cut/shrink, hint, solver, generator)
 LightLayer.swift      SKNode that draws that puzzle (gems, glowing paths, hint trail) and turns touches into moves
 GameState.swift       @Observable state shared by SwiftUI and the scene; saved in UserDefaults
-                      (dd-level, dd-muted, dd-haptics, dd-stickers, dd-music)
+                      (dd-level, dd-muted, dd-haptics, dd-stickers, dd-music, dd-room)
+RoomSave.swift        Pure save of a half-played room (grid, hp, moves, boss weakness as JSON in `dd-room`); `GameScene` writes it
+                      once the board settles after a change, resumes it on launch / Play, clears it on a fresh start or a win.
+                      Light-puzzle boss rooms aren't saved. Invalid or mismatched saves are ignored.
 Board.swift           Pure rules, no SpriteKit: Tile grid, findPair, ensureMove, clear + gravity, rubble
 GameScene.swift       SKScene: layout (portrait / iPad landscape), touches → chain, clearing,
                       gravity, flyers → bonk(), hearts, boss stomp, effects
+Entrance.swift        Pure timing of a monster's arrival (`EntrancePlan`); `MonsterNode.enter` animates it
 Monster.swift         MonsterSpec (data) · MonsterArt (drawing) · MonsterNode (animated puppet:
                       blink, gaze, wings, hit face, damage stages via setHealth)
 Art.swift             Palette, Tone, PathBuilder, cel(), treasures, rubble, bricks, slab, torch,
@@ -159,6 +163,8 @@ JavaScript syntax check: extract the `<script>` block and run `node --check`.
 | Monster materials (gel, stone, spirit, fur, plush, scales: `MonsterSpec.Material`; `DD_CLASSIC_ART=1` shows the old art) | ✅ | ❌ (`dd-5ms`) |
 | Hearts + damage stages | ✅ | ✅ |
 | Bonk feedback (floating -N number, white flash per hit) | ✅ | ❌ |
+| Mid-room save (closing the app keeps the grid, hp and moves) | ✅ | ❌ |
+| Monster entrance (drop-in, bounce, wave; bosses walk in slowly) | ✅ | ❌ |
 | Boss rooms (crown, weakness ×3, stomp rubble) | ✅ | ✅ |
 | iPad landscape layout | ✅ | ❌ portrait only |
 | Haptics | ✅ (iPhone) | ❌ |

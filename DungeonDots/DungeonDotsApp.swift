@@ -36,7 +36,7 @@ struct ContentView: View {
                 }
                 HUDView(state: state)
                 if state.screen == .start {
-                    CardView(state: state) { scene?.startLevel() }
+                    CardView(state: state) { scene?.startLevel(resume: true) }
                         .transition(.scale(scale: 0.85).combined(with: .opacity))
                 }
                 if state.screen == .won {
