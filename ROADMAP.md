@@ -72,6 +72,16 @@ Keep `AGENTS.md` design rules in mind: no fail state, no reading required, never
   `docs/superpowers/`).
 - [x] **GitHub Actions CI** (`build-and-test` on every PR and push to `main`).
 
+## Monster recovery (opt-in: the monster heals if the child is idle a long time)
+
+Off by default and switched on by a parent, because it bends design rule 1 (no timers, no punishment).
+
+- [x] **Reverse the damage visuals** (`dd-ipz`): plasters peel off, the worried face and stars/tears go, the size and hearts grow back, with a
+  sparkle and a soft tune (`HurtStage.swift`, `MonsterNode.setHealth` both ways, `GameScene.heal`). Checked on the iPad mini 26.2 simulator in
+  cel, pixel and voxel with the debug switch `DD_HEAL`. Not checked: hearts refilling on screen (the start card hides them), Reduce Motion on a device, the real iPad.
+- [ ] **The pure `Recovery` rule, tests and the parent setting** (`dd-1e1`; also amends design rule 1 in this file).
+- [ ] **Wire the idle heal into `GameScene`** (`dd-gob`, after the two above).
+
 ## Ideas for next (none are beads yet)
 
 - **Play it on the real iPad for feel** (`dd-qgn` was checked on simulators): drag comfort, sound levels, how long a room takes,

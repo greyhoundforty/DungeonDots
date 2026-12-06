@@ -392,6 +392,15 @@ final class GameScene: SKScene {
             shownHp = CGFloat(hp)
             m.setHealth(CGFloat(hp) / CGFloat(maxHp))
         }
+        // Debug only: DD_HEAL=1.5 (with DD_HP=0.2) heals about a tenth of the health every 1.5 s until full, so the
+        // reverse of the damage stages (plasters peeling, hearts refilling, sparkle) can be watched on a simulator.
+        if let raw = ProcessInfo.processInfo.environment["DD_HEAL"], let secs = Double(raw), secs > 0 {
+            let step = SKAction.sequence([.wait(forDuration: secs), .run { [weak self] in
+                guard let self else { return }
+                self.heal(max(1, self.maxHp / 10))
+            }])
+            run(.repeat(step, count: 40), withKey: "debug-heal")
+        }
         #endif
         if spec.boss && !lightMode {            // the x3 weakness bubble belongs to the classic boss
             let b = makeBubble()
@@ -886,6 +895,24 @@ final class GameScene: SKScene {
             burst(at: top, color: .white, count: 3)
         }
         if hp == 0 { win() }
+    }
+
+    /// The monster recovers `amount` hp (never above full). It grows back, the plasters peel off, the hearts refill
+    /// (`updateHearts` redraws them from `shownHp` every frame, so they climb back by themselves) and a little
+    /// sparkle and a soft tune play. A normal game never calls this yet: the opt-in idle recovery (`dd-gob`) will,
+    /// and until then the debug switch `DD_HEAL` drives it. Light-puzzle bosses never heal: each beam is paid once
+    /// per colour, so redrawing "never hurts or heals".
+    private func heal(_ amount: Int) {
+        guard !won, !lightMode, let m = monster, amount > 0, hp < maxHp else { return }
+        hp = min(maxHp, hp + amount)
+        m.setHealth(CGFloat(hp) / CGFloat(maxHp))
+        // keep `heartsLeft` in step, so the next bonk only pops hearts that really ran out then
+        let perHeart = Double(maxHp) / Double(max(1, hearts.count))
+        heartsLeft = max(heartsLeft, Int((Double(hp) / perHeart).rounded(.up)))
+        m.healSparkle()
+        Synth.shared.heal()
+        Haptics.tick()
+        updateHealthSummary()
     }
 
     /// A small "-1" / "-3" that pops up above the monster and floats away. Each hit lands a little to one side

@@ -84,7 +84,8 @@ GameScene.swift       SKScene: layout (portrait / iPad landscape), touches → c
                       gravity, flyers → bonk(), hearts, boss stomp, effects
 Entrance.swift        Pure timing of a monster's arrival (`EntrancePlan`); `MonsterNode.enter` animates it
 Monster.swift         MonsterSpec (data) · MonsterArt (drawing) · MonsterNode (animated puppet:
-                      blink, gaze, wings, hit face, damage stages via setHealth)
+                      blink, gaze, wings, hit face, damage stages via setHealth, which also heals: marks come off, `healSparkle`)
+HurtStage.swift       Pure: which damage look (0-3) a health value shows, with a small margin when healing so it doesn't flicker
 MonsterStyle.swift    Art style of the monsters (cel / pixel / voxel), saved in `dd-monsterstyle`. `MonsterStyle.apply`
                       restyles one cel texture (cached); the puppet routes every part through it. Cel is untouched.
 PixelArt.swift        Cel texture -> NES pixels: shrink to a 5-unit grid, snap to the monster's palette, hard alpha, blocky upscale
@@ -125,6 +126,12 @@ scene animates that.
 **Damage feedback** (`MonsterNode.setHealth`): the monster shrinks to 78% as it weakens.
 At ≤75% health it gets a plaster, at ≤50% a 2nd plaster and a worried face, and at ≤25% dizzy
 stars and tears. Hearts: 5 for normal monsters, 7 for bosses, draining via a crop mask.
+It works in reverse too (`dd-ipz`): if health goes UP, the size grows back and each stage's marks come off, last stage first
+(plasters peel up and fade, stars and tears fade, the normal face returns). `HurtStage.next` picks the stage; going down needs
+health a little (`healMargin`) above the line so a heal then a bonk at the line doesn't flicker. `GameScene.heal(_:)` raises
+`hp`, calls `setHealth`, plays `MonsterNode.healSparkle` and `Synth.heal()`; the hearts refill by themselves because
+`updateHearts` redraws them from `shownHp` every frame. Nothing calls `heal` in a normal game yet (the opt-in idle recovery,
+beads `dd-1e1` then `dd-gob`, will). Light-puzzle bosses never heal. Under Reduce Motion the plasters just fade and the sparkle is smaller.
 
 ## Commands
 
@@ -190,7 +197,7 @@ JavaScript syntax check: extract the `<script>` block and run `node --check`.
   start on a hand-driven mini; an iPad Pro simulator ran the tests fine.
 - **The app can crash at launch in the simulator** with an `AudioUnitInitialize` RPC timeout (audio engine start-up). Relaunch.
 - **Debug launch switches:** `-dd-level N` (jump to room N), `-dd-two YES` (two players), `SIMCTL_CHILD_DD_HP=0.2` (start the
-  room at 20% health, to see the damage stages), `DD_CLASSIC_ART=1` (the old flat monsters), `-dd-settings YES` (open parent settings at launch, debug builds only),
+  room at 20% health, to see the damage stages), `DD_CLASSIC_ART=1` (the old flat monsters), `SIMCTL_CHILD_DD_HEAL=1.2` (with `DD_HP=0.2`: heal a tenth every 1.2 s, debug builds only), `-dd-settings YES` (open parent settings at launch, debug builds only),
   `-dd-boards-off "(heart.json,crown.json)"` (switch boards off). Example:
   `SIMCTL_CHILD_DD_HP=0.2 xcrun simctl launch <udid> dev.greyhoundforty.DungeonDots -dd-level 12`.
 - **Contact sheets** (`mise run contact`) need `uv run --with playwright python -m playwright install chromium` once.

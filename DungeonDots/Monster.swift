@@ -661,7 +661,9 @@ final class MonsterNode: SKNode {
     private let sizer = SKNode()            // shrinks as the monster loses health
     private let rig = SKNode()              // everything that bobs and squashes (not the floor shadow)
     private let hurtLayer = SKNode()        // bandages, tears and dizzy stars get added here
-    private var hurtStage = 0               // 0 = fresh ... 3 = nearly beaten
+    private(set) var hurtStage = 0          // 0 = fresh ... 3 = nearly beaten (see `HurtStage`)
+    private var hurtMarks: [Int: [SKNode]] = [:]   // the plasters / stars / tears each stage added, so healing can remove them
+    private var normalFace: SKTexture?      // the face to go back to when the worried one is taken off
     private let worried: SKTexture
     private var eyeHolders: [(holder: SKNode, iris: SKSpriteNode, e: CGFloat)] = []
     private let eyeGroup = SKNode()
@@ -864,27 +866,38 @@ final class MonsterNode: SKNode {
     ///   ¾ health  → a plaster on the head
     ///   ½ health  → a second plaster + worried face
     ///   ¼ health  → dizzy stars circling + tears
+    /// It works both ways: if health goes back UP (the monster heals), the size grows back and each stage's
+    /// marks come off again, in reverse order. `HurtStage` decides which stage to show.
     func setHealth(_ f: CGFloat) {
-        let k = 0.78 + 0.22 * max(0, f)                  // down to 78% size
+        let k = 0.78 + 0.22 * max(0, f)                  // down to 78% size (and back up when healing)
         sizer.run(.scale(to: k, duration: 0.2), withKey: "size")
-        let stage = f <= 0.25 ? 3 : (f <= 0.5 ? 2 : (f <= 0.75 ? 1 : 0))
-        while hurtStage < stage {
+        let target = HurtStage.next(forHealth: f, from: hurtStage)
+        while hurtStage < target {
             hurtStage += 1
             addHurt(hurtStage)
         }
+        while hurtStage > target {
+            removeHurt(hurtStage)
+            hurtStage -= 1
+        }
     }
+
+    /// True while the worried (below half health) face is showing. Used by the tests.
+    var showsWorriedFace: Bool { face.texture === worried }
 
     private func addHurt(_ stage: Int) {
         let S = Self.S
         switch stage {
         case 1:
             // upper left: the top-right corner holds Rocky's moss tuft, and bosses' crowns sit near the middle
-            plaster(at: CGPoint(x: -0.6 * S, y: 0.54 * S), angle: 0.3)
+            hurtMarks[1] = [plaster(at: CGPoint(x: -0.6 * S, y: 0.54 * S), angle: 0.3)]
         case 2:
             // lower right, diagonal from the first one (the lower left is where Gloop's drip and bubbles are)
-            plaster(at: CGPoint(x: 0.62 * S, y: -0.42 * S), angle: -0.4)
+            hurtMarks[2] = [plaster(at: CGPoint(x: 0.62 * S, y: -0.42 * S), angle: -0.4)]
+            if normalFace == nil { normalFace = face.texture }      // remember it for when the monster heals
             face.texture = worried
         default:
+            var marks: [SKNode] = []
             // three gold stars orbiting above the head (an ellipse, so it looks 3D). They circle higher
             // when something sticks up there (a crown, horns or bat ears) so they don't sit on top of it.
             let orbitY: CGFloat = (spec.boss || spec.horns) ? 1.42 : (spec.material == .fur ? 1.35 : 1.1)
@@ -901,6 +914,7 @@ final class MonsterNode: SKNode {
                 }
                 star.run(.repeatForever(spin))
                 hurtLayer.addChild(star)
+                marks.append(star)
             }
             // a tear dripping from under each eye
             for spot in MonsterArt.eyeSpots(spec) {
@@ -914,12 +928,55 @@ final class MonsterNode: SKNode {
                     .wait(forDuration: 0.25),
                 ])))
                 hurtLayer.addChild(tear)
+                marks.append(tear)
             }
+            hurtMarks[3] = marks
+        }
+    }
+
+    /// Take one stage's marks off again (the monster is healing). Plasters peel up and away, the stars and tears
+    /// just fade; under Reduce Motion everything simply fades. Undoes `addHurt` for the same stage.
+    private func removeHurt(_ stage: Int) {
+        let S = Self.S
+        let calm = GameScene.reduceMotion
+        for mark in hurtMarks[stage] ?? [] {
+            mark.removeAllActions()                           // stop the orbiting stars and dripping tears
+            let fade = SKAction.fadeOut(withDuration: 0.3)
+            let leave: SKAction = (stage < 3 && !calm)
+                ? .group([.moveBy(x: 0, y: 0.14 * S, duration: 0.3), .rotate(byAngle: 0.7, duration: 0.3), fade])
+                : fade
+            mark.run(.sequence([leave, .removeFromParent()]))
+        }
+        hurtMarks[stage] = nil
+        if stage == 2, let normal = normalFace { face.texture = normal }   // no longer worried
+    }
+
+    /// A little shower of gold stars floating up from the monster: the "all better" sparkle that goes with a heal.
+    /// Fewer stars and no climbing under Reduce Motion.
+    func healSparkle() {
+        let S = Self.S
+        let calm = GameScene.reduceMotion
+        let count = calm ? 2 : 6
+        for i in 0..<count {
+            let star = SKSpriteNode(texture: tex(Art.starTexture, "star"))
+            star.color = Palette.gold.base
+            star.colorBlendFactor = 1
+            star.size = CGSize(width: 0.22 * S, height: 0.22 * S)
+            // start at the top of the head and float up, so the sparkle never sits on the eyes
+            star.position = CGPoint(x: (CGFloat(i) / CGFloat(max(1, count - 1)) - 0.5) * 1.1 * S, y: 0.75 * S)
+            star.zPosition = 50
+            star.alpha = 0
+            star.setScale(0.4)
+            var rise: [SKAction] = [.fadeIn(withDuration: 0.12), .scale(to: 1, duration: 0.25)]
+            if !calm { rise.append(.moveBy(x: 0, y: 0.5 * S, duration: 0.7)) }
+            star.run(.sequence([.wait(forDuration: Double(i) * 0.06), .group(rise), .fadeOut(withDuration: 0.25), .removeFromParent()]))
+            rig.addChild(star)
         }
     }
 
     /// Stick on a cross-plaster with a little "pop"
-    private func plaster(at p: CGPoint, angle: CGFloat) {
+    @discardableResult
+    private func plaster(at p: CGPoint, angle: CGFloat) -> SKSpriteNode {
         let b = SKSpriteNode(texture: tex(MonsterArt.bandage, "bandage"))
         b.position = p
         b.zRotation = angle
@@ -928,6 +985,7 @@ final class MonsterNode: SKNode {
         let pop = SKAction.scale(to: 1, duration: 0.25)
         pop.timingMode = .easeOut
         b.run(pop)
+        return b
     }
 
     /// Beaten: puff up and vanish
