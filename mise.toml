@@ -43,6 +43,14 @@ xcodebuild test -project DungeonDots.xcodeproj -scheme "$SCHEME" \
   -destination "platform=iOS Simulator,name=$SIM_NAME" -derivedDataPath build -quiet
 """
 
+[tasks.uitest]
+description = "Run the UI tests (they rotate and tap a simulator). UITEST_DEST='id=<udid>' picks a simulator; the default is $SIM_NAME"
+depends = ["gen"]
+run = """
+xcodebuild test -project DungeonDots.xcodeproj -scheme DungeonDotsUITests \
+  -destination "${UITEST_DEST:-platform=iOS Simulator,name=$SIM_NAME}" -derivedDataPath build -quiet
+"""
+
 [tasks.sim]
 description = "Build, install and launch in the iPad simulator"
 depends = ["gen"]

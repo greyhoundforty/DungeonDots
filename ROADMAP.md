@@ -87,6 +87,16 @@ Off by default and switched on by a parent, because it bends design rule 1 (no t
   monster starts healing about 20 s in, hearts refill and stars/tears go, and it stops at the cap; off, nothing changes. Not checked: touching
   the screen mid-wait on a real device, closing and resuming after a heal, two-player mode, the real iPad.
 
+## Layout and UI tests
+
+- [x] **Settings card on short screens** (`dd-6wg`): in iPad mini landscape (744 pt tall) the card was 742 pt tall and ran 20 pt off the bottom of
+  the screen; it now picks a roomy layout, then a tighter one, then a scrolling copy (`ViewThatFits`), and the long "Monster heals if you're slow"
+  label no longer truncates on an iPhone. iPhones are portrait-only, so there is no iPhone-landscape case. Found and checked with the new UI tests.
+  Not checked: other iPhone sizes, Dynamic Type (the card uses fixed font sizes), the start card and map in landscape, the real iPad.
+- [ ] **UI tests that tap** (`dd-do7`): the target, scheme and `mise run uitest` now exist with two layout tests; still to add: Play, long-press
+  to open settings, toggling a board tile, closing settings, touch resetting the idle-heal clock.
+- [ ] **Reduce Motion variants on the simulator** (`dd-128`).
+
 ## Ideas for next (none are beads yet)
 
 - **Play it on the real iPad for feel** (`dd-qgn` was checked on simulators): drag comfort, sound levels, how long a room takes,

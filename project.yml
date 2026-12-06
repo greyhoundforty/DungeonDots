@@ -62,3 +62,28 @@ targets:
       base:
         GENERATE_INFOPLIST_FILE: YES
         PRODUCT_BUNDLE_IDENTIFIER: dev.greyhoundforty.DungeonDotsTests
+
+  # UI tests: they tap and rotate a real simulator, so they run through their own scheme (below), not with the
+  # unit tests. Run with `mise run uitest`.
+  DungeonDotsUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - DungeonDotsUITests
+    dependencies:
+      - target: DungeonDots
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: dev.greyhoundforty.DungeonDotsUITests
+        TEST_TARGET_NAME: DungeonDots
+
+schemes:
+  DungeonDotsUITests:
+    build:
+      targets:
+        DungeonDots: all
+        DungeonDotsUITests: [test]
+    test:
+      targets:
+        - DungeonDotsUITests
