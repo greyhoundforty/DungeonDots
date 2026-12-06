@@ -141,6 +141,8 @@ final class GameScene: SKScene {
     private var moves = 0 { didSet { saveDirty = true } }
     /// Something changed since the room was last saved (see `saveRoomIfNeeded`)
     private var saveDirty = false
+    /// The opt-in idle healing for this room (see `Recovery`). Rebuilt for every room; only ticks when a parent switched it on.
+    private var recovery = Recovery(maxHp: 10)
     private var idle: TimeInterval = 0
     private var lastTime: TimeInterval = 0
     private var hint: [Cell]?
@@ -199,6 +201,11 @@ final class GameScene: SKScene {
             tintTorch(t, World.forRoom(state.level, bossEvery: bossEvery))
         }
         startLevel(intro: false, resume: true)    // build the board (or the saved one) behind the start card
+        #if DEBUG
+        // Debug only: DD_PLAY=1 skips the start card and starts playing straight away (there is no tap tool in a
+        // simulator), so things that only happen while playing, like the idle recovery, can be watched.
+        if ProcessInfo.processInfo.environment["DD_PLAY"] != nil { startLevel(resume: true) }
+        #endif
     }
     required init?(coder: NSCoder) { fatalError("not used") }
 
@@ -331,6 +338,7 @@ final class GameScene: SKScene {
         if spec.boss { spec.weak = Int.random(in: 0..<colors) }   // the treasure this boss hates
         maxHp = Int((Double(12 + room * 6) * (spec.boss ? 1.5 : 1)).rounded())
         hp = maxHp
+        recovery = Recovery(maxHp: maxHp)          // a fresh room starts with nothing healed yet
         shownHp = CGFloat(hp)
         buildHearts()
         won = false; moves = 0; idle = 0
@@ -358,6 +366,7 @@ final class GameScene: SKScene {
         if resume, !lightMode, let saved = RoomSave.read(),
            saved.isValid(level: room, n: N, colors: colors, maxHp: maxHp), board.restore(saved.tiles) {
             hp = saved.hp; moves = saved.moves; spec.weak = saved.weak
+            recovery = Recovery(maxHp: maxHp, regained: saved.regained ?? 0)   // the cap carries over a relaunch
             shownHp = CGFloat(hp)
             heartsLeft = Int((Double(hp) / (Double(maxHp) / Double(max(1, hearts.count)))).rounded(.up))
             resumed = true
@@ -454,6 +463,10 @@ final class GameScene: SKScene {
         let dt = lastTime == 0 ? 1.0 / 60 : min(0.05, currentTime - lastTime)
         lastTime = currentTime
         idle += dt
+        // While the parent settings card is open nobody is playing, so the idle clock stands still at zero. Without
+        // this, a grown-up reading settings for half a minute would close the card to a monster that starts healing
+        // (and a hint that fires) straight away, instead of getting the usual quiet wait.
+        if state.showSettings { idle = 0 }
 
         // Falling: speed up until a dot reaches its row, then a little squash on landing
         for c in 0..<N {
@@ -472,6 +485,14 @@ final class GameScene: SKScene {
                 d.node.isHidden = d.y < -0.6       // still above the board
             }
         }
+
+        // Opt-in idle recovery: if a parent switched it on and the child has done nothing for a long while, the monster
+        // heals a little (see `Recovery` for the grace, rate and cap). The settings card counts as "not playing", so a
+        // grown-up reading it doesn't make the monster heal behind it.
+        let recoveryOn = Recovery.allowed(enabled: state.recovery, lightBoss: lightMode, won: won,
+                                          playing: state.screen == .playing && !state.showSettings, dragging: dragging)
+        let healed = recovery.tick(dt: dt, idle: idle, hp: hp, active: recoveryOn)
+        if healed > 0 { heal(healed) }          // (raising hp also marks the room to be saved)
 
         shownHp += (CGFloat(hp) - shownHp) * min(1, CGFloat(dt) * 10)
         updateHearts()
@@ -899,9 +920,9 @@ final class GameScene: SKScene {
 
     /// The monster recovers `amount` hp (never above full). It grows back, the plasters peel off, the hearts refill
     /// (`updateHearts` redraws them from `shownHp` every frame, so they climb back by themselves) and a little
-    /// sparkle and a soft tune play. A normal game never calls this yet: the opt-in idle recovery (`dd-gob`) will,
-    /// and until then the debug switch `DD_HEAL` drives it. Light-puzzle bosses never heal: each beam is paid once
-    /// per colour, so redrawing "never hurts or heals".
+    /// sparkle and a soft tune play. In a normal game the only caller is the opt-in idle recovery (`update` ticks
+    /// `Recovery` when a parent switched it on); the debug switch `DD_HEAL` also drives it. Light-puzzle bosses never
+    /// heal: each beam is paid once per colour, so redrawing "never hurts or heals".
     private func heal(_ amount: Int) {
         guard !won, !lightMode, let m = monster, amount > 0, hp < maxHp else { return }
         hp = min(maxHp, hp + amount)
@@ -955,7 +976,8 @@ final class GameScene: SKScene {
               abs(shownHp - CGFloat(hp)) < 0.5 else { return }
         saveDirty = false
         RoomSave.write(RoomSnapshot(level: state.level, colors: colors, hp: hp, maxHp: maxHp,
-                                    moves: moves, weak: spec.weak, tiles: board.snapshotTiles()))
+                                    moves: moves, weak: spec.weak, tiles: board.snapshotTiles(),
+                                    regained: recovery.regained))
     }
 
     private func win() {

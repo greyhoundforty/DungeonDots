@@ -81,8 +81,11 @@ Off by default and switched on by a parent, because it bends design rule 1 (no t
   cel, pixel and voxel with the debug switch `DD_HEAL`. Not checked: hearts refilling on screen (the start card hides them), Reduce Motion on a device, the real iPad.
 - [x] **The pure `Recovery` rule, tests and the parent setting** (`dd-1e1`): `Recovery.swift` (grace 15 s, a heal every 4 s, about 4% a step,
   at most 25% per room, never in light bosses or while a finger is down, ignores huge time steps), the `dd-regen` switch in parent settings
-  (off by default) and the amendment to design rule 1 in `AGENTS.md`. Not wired into the game yet: that is `dd-gob`.
-- [ ] **Wire the idle heal into `GameScene`** (`dd-gob`, after the two above).
+  (off by default) and the amendment to design rule 1 in `AGENTS.md`.
+- [x] **Wire the idle heal into `GameScene`** (`dd-gob`): `update` ticks `Recovery` and heals; `regained` is saved in the room save so the
+  cap holds across relaunches; the settings card counts as not playing. Checked on the iPad mini 26.2 simulator with `DD_PLAY=1`: on, the
+  monster starts healing about 20 s in, hearts refill and stars/tears go, and it stops at the cap; off, nothing changes. Not checked: touching
+  the screen mid-wait on a real device, closing and resuming after a heal, two-player mode, the real iPad.
 
 ## Ideas for next (none are beads yet)
 

@@ -22,12 +22,14 @@ struct RoomSnapshot: Codable, Equatable {
     var moves: Int
     var weak: Int                    // a boss's hated treasure, so the x3 bubble stays the same
     var tiles: [[TileSnapshot]]      // tiles[col][row], like Board.grid
+    var regained: Int?               // hp the monster has healed so far in this room (`Recovery`), so its cap survives a relaunch; nil in older saves
 
     /// Is this snapshot safe to load into a room of this shape? Anything odd (an old version, a different
     /// grid size, an out-of-range colour) is rejected so a bad save can never break the board.
     func isValid(level: Int, n: Int, colors: Int, maxHp: Int) -> Bool {
         guard version == 1, self.level == level, self.colors == colors, self.maxHp == maxHp else { return false }
         guard hp > 0, hp <= maxHp, moves >= 0, weak >= 0, weak < max(1, colors) else { return false }
+        guard (regained ?? 0) >= 0 else { return false }
         guard tiles.count == n else { return false }
         for column in tiles {
             guard column.count == n else { return false }

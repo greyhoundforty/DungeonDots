@@ -121,3 +121,58 @@ final class RecoveryTests: XCTestCase {
         XCTAssertFalse(RecoverySetting.load(d))
     }
 }
+
+/// The cap has to survive closing the app: `regained` is saved with the half-played room.
+final class RecoveryCapSurvivesRelaunchTests: XCTestCase {
+    private func snapshot(regained: Int?) -> RoomSnapshot {
+        let tile = TileSnapshot(type: 0, flags: 0)
+        var s = RoomSnapshot(level: 3, colors: 4, hp: 10, maxHp: 30, moves: 2, weak: 0,
+                             tiles: Array(repeating: Array(repeating: tile, count: 6), count: 6))
+        s.regained = regained
+        return s
+    }
+
+    func testRecoveryCanStartPartWayThroughItsCap() {
+        var r = Recovery(maxHp: 40, regained: Recovery.cap(maxHp: 40) - 1)
+        XCTAssertEqual(r.regained, Recovery.cap(maxHp: 40) - 1)
+        // only one hp of cap is left, so a whole step is trimmed to it
+        var healed = 0
+        for _ in 0..<2000 { healed += r.tick(dt: 0.1, idle: Recovery.grace + 1, hp: 5 + healed, active: true) }
+        XCTAssertEqual(healed, 1)
+    }
+
+    func testStartingValueIsClampedToTheCap() {
+        XCTAssertEqual(Recovery(maxHp: 40, regained: 999).regained, Recovery.cap(maxHp: 40))
+        XCTAssertEqual(Recovery(maxHp: 40, regained: -5).regained, 0)
+    }
+
+    func testAFullyUsedCapStaysUsedAfterARelaunch() {
+        var r = Recovery(maxHp: 40, regained: Recovery.cap(maxHp: 40))
+        var healed = 0
+        for _ in 0..<2000 { healed += r.tick(dt: 0.1, idle: Recovery.grace + 1, hp: 5, active: true) }
+        XCTAssertEqual(healed, 0, "closing and reopening the app must not hand out another quarter")
+    }
+
+    func testRegainedIsSavedAndRead() throws {
+        let suite = "regained-\(UUID().uuidString)"
+        let d = UserDefaults(suiteName: suite)!
+        addTeardownBlock { d.removePersistentDomain(forName: suite) }
+        RoomSave.write(snapshot(regained: 4), to: d)
+        XCTAssertEqual(RoomSave.read(from: d)?.regained, 4)
+    }
+
+    func testAnOldSaveWithoutTheFieldStillLoadsAsNothingRegained() throws {
+        // a save written before this field existed has no "regained" key at all
+        let old = try JSONEncoder().encode(snapshot(regained: nil))
+        let text = String(data: old, encoding: .utf8)!
+        XCTAssertFalse(text.contains("regained"), "nil is left out of the JSON")
+        let back = try JSONDecoder().decode(RoomSnapshot.self, from: old)
+        XCTAssertNil(back.regained)
+        XCTAssertTrue(back.isValid(level: 3, n: 6, colors: 4, maxHp: 30), "an old save is still valid")
+    }
+
+    func testANegativeRegainedMakesTheSaveInvalid() {
+        XCTAssertFalse(snapshot(regained: -1).isValid(level: 3, n: 6, colors: 4, maxHp: 30))
+        XCTAssertTrue(snapshot(regained: 0).isValid(level: 3, n: 6, colors: 4, maxHp: 30))
+    }
+}

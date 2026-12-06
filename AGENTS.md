@@ -93,7 +93,8 @@ Monster.swift         MonsterSpec (data) · MonsterArt (drawing) · MonsterNode 
                       blink, gaze, wings, hit face, damage stages via setHealth, which also heals: marks come off, `healSparkle`)
 HurtStage.swift       Pure: which damage look (0-3) a health value shows, with a small margin when healing so it doesn't flicker
 Recovery.swift        Pure opt-in idle healing: `Recovery` (grace, interval, step, per-room cap, `allowed`) and `RecoverySetting` (`dd-regen`,
-                      default off). `GameState.recovery` holds the switch. `GameScene` doesn't use it yet (`dd-gob`).
+                      default off). `GameState.recovery` holds the switch. `GameScene.update` ticks it and calls `heal` (a fresh `Recovery` per room;
+                      `regained` is saved in `RoomSnapshot` so the cap survives closing the app).
 MonsterStyle.swift    Art style of the monsters (cel / pixel / voxel), saved in `dd-monsterstyle`. `MonsterStyle.apply`
                       restyles one cel texture (cached); the puppet routes every part through it. Cel is untouched.
 PixelArt.swift        Cel texture -> NES pixels: shrink to a 5-unit grid, snap to the monster's palette, hard alpha, blocky upscale
@@ -138,8 +139,10 @@ It works in reverse too (`dd-ipz`): if health goes UP, the size grows back and e
 (plasters peel up and fade, stars and tears fade, the normal face returns). `HurtStage.next` picks the stage; going down needs
 health a little (`healMargin`) above the line so a heal then a bonk at the line doesn't flicker. `GameScene.heal(_:)` raises
 `hp`, calls `setHealth`, plays `MonsterNode.healSparkle` and `Synth.heal()`; the hearts refill by themselves because
-`updateHearts` redraws them from `shownHp` every frame. Nothing calls `heal` in a normal game yet (the opt-in idle recovery,
-beads `dd-1e1` then `dd-gob`, will). Light-puzzle bosses never heal. Under Reduce Motion the plasters just fade and the sparkle is smaller.
+`updateHearts` redraws them from `shownHp` every frame. The only caller in a normal game is the opt-in idle recovery
+(`Recovery`, ticked from `GameScene.update` when a parent switched it on: a heal starts about 19 s into doing nothing, then every 4 s,
+at most a quarter of the room's health in total, and the cap is saved with the room). The settings card counts as not playing.
+Light-puzzle bosses never heal. Under Reduce Motion the plasters just fade and the sparkle is smaller.
 
 ## Commands
 
@@ -206,7 +209,7 @@ JavaScript syntax check: extract the `<script>` block and run `node --check`.
 - **The app can crash at launch in the simulator** with an `AudioUnitInitialize` RPC timeout (audio engine start-up). Relaunch.
 - **Debug launch switches:** `-dd-level N` (jump to room N), `-dd-two YES` (two players), `SIMCTL_CHILD_DD_HP=0.2` (start the
   room at 20% health, to see the damage stages), `DD_CLASSIC_ART=1` (the old flat monsters), `SIMCTL_CHILD_DD_HEAL=1.2` (with `DD_HP=0.2`: heal a tenth every 1.2 s, debug builds only), `-dd-settings YES` (open parent settings at launch, debug builds only),
-  `-dd-boards-off "(heart.json,crown.json)"` (switch boards off), `-dd-regen YES` (turn on the idle-heal setting; unlike the debug-only ones it also works in a release build, since it is just the saved setting). Example:
+  `-dd-boards-off "(heart.json,crown.json)"` (switch boards off), `DD_PLAY=1` (skip the start card and play at once, debug only), `-dd-regen YES` (turn on the idle-heal setting; unlike the debug-only ones it also works in a release build, since it is just the saved setting). Example:
   `SIMCTL_CHILD_DD_HP=0.2 xcrun simctl launch <udid> dev.greyhoundforty.DungeonDots -dd-level 12`.
 - **Contact sheets** (`mise run contact`) need `uv run --with playwright python -m playwright install chromium` once.
 - macOS `sed -i` needs an empty suffix (`sed -i '' …`); for multi-line edits a small Python script is safer.

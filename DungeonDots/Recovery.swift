@@ -8,7 +8,7 @@ import Foundation
 ///  - it only trickles (`step` hp every `interval` seconds), far slower than one chain of treasures hurts it;
 ///  - it can give back at most a quarter of the room's health (`cap`), so the monster can never out-heal a child;
 ///  - touching the screen starts the wait again.
-/// Pure Foundation, so it is unit tested. `GameScene` will feed it (`dd-gob`); nothing calls it yet.
+/// Pure Foundation, so it is unit tested. `GameScene.update` feeds it each frame and calls `heal` with what it returns.
 struct Recovery: Equatable {
     /// Seconds of doing nothing before the monster starts to recover. The hint comes at 5 s; this is well after it.
     static let grace: TimeInterval = 15
@@ -27,7 +27,12 @@ struct Recovery: Equatable {
     /// Seconds spent past the grace since the last heal
     private var waited: TimeInterval = 0
 
-    init(maxHp: Int) { self.maxHp = max(0, maxHp) }
+    /// `regained` lets a resumed room carry on from what it had already given back, so closing and reopening the
+    /// app can't hand out another quarter. It is trimmed into 0...cap.
+    init(maxHp: Int, regained: Int = 0) {
+        self.maxHp = max(0, maxHp)
+        self.regained = min(max(0, regained), Self.cap(maxHp: max(0, maxHp)))
+    }
 
     /// hp that one heal gives back for a monster with this much health: about 4%, never less than 1
     static func step(maxHp: Int) -> Int { max(1, Int((Double(maxHp) * stepFraction).rounded())) }
