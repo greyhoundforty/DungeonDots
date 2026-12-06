@@ -25,6 +25,10 @@ To un-freeze, make a bead for the specific port.
 ## Design rules for a 5-year-old (don't break these)
 
 1. **No fail state.** No move limits, timers or game-over screens. The worst thing that can happen is a slower win.
+   *One opt-in exception:* a parent can switch on "Monster heals if you're slow" in settings (`dd-regen`, **off by default**; see
+   `Recovery.swift`). It only acts after 15 s of doing nothing (well after the 5 s hint), heals a few percent every 4 s, can give back
+   at most a quarter of a room's health, and never runs on the start card, the map, in light-puzzle bosses or while a finger is on the
+   board. Don't add any other timer without the same treatment: off by default, parent-controlled, capped so a win stays reachable.
 2. **No reading needed to play.** Show information with pictures: hearts for health, plasters for
    damage, a speech bubble with an item and "x3" for a boss's weakness. Text on cards is for the
    parent reading aloud.
@@ -69,7 +73,7 @@ LightLayer.swift      SKNode that draws that puzzle (gems, glowing paths, hint t
 LightHint.swift       The start-card picture before a light boss: pure `LightHintPlan` (route + timing, unit tested) and
                       `LightHintView` (SwiftUI: a finger drags a line between two gems; static under Reduce Motion)
 GameState.swift       @Observable state shared by SwiftUI and the scene; saved in UserDefaults
-                      (dd-level, dd-muted, dd-haptics, dd-stickers, dd-music, dd-room, dd-two, dd-monsterstyle, dd-boards-off)
+                      (dd-level, dd-muted, dd-haptics, dd-stickers, dd-music, dd-room, dd-two, dd-monsterstyle, dd-boards-off, dd-regen)
 RoomSave.swift        Pure save of a half-played room (grid, hp, moves, boss weakness as JSON in `dd-room`); `GameScene` writes it
                       once the board settles after a change, resumes it on launch / Play, clears it on a fresh start or a win.
                       Light-puzzle boss rooms aren't saved. Invalid or mismatched saves are ignored.
@@ -86,6 +90,8 @@ Entrance.swift        Pure timing of a monster's arrival (`EntrancePlan`); `Mons
 Monster.swift         MonsterSpec (data) · MonsterArt (drawing) · MonsterNode (animated puppet:
                       blink, gaze, wings, hit face, damage stages via setHealth, which also heals: marks come off, `healSparkle`)
 HurtStage.swift       Pure: which damage look (0-3) a health value shows, with a small margin when healing so it doesn't flicker
+Recovery.swift        Pure opt-in idle healing: `Recovery` (grace, interval, step, per-room cap, `allowed`) and `RecoverySetting` (`dd-regen`,
+                      default off). `GameState.recovery` holds the switch. `GameScene` doesn't use it yet (`dd-gob`).
 MonsterStyle.swift    Art style of the monsters (cel / pixel / voxel), saved in `dd-monsterstyle`. `MonsterStyle.apply`
                       restyles one cel texture (cached); the puppet routes every part through it. Cel is untouched.
 PixelArt.swift        Cel texture -> NES pixels: shrink to a 5-unit grid, snap to the monster's palette, hard alpha, blocky upscale
@@ -198,7 +204,7 @@ JavaScript syntax check: extract the `<script>` block and run `node --check`.
 - **The app can crash at launch in the simulator** with an `AudioUnitInitialize` RPC timeout (audio engine start-up). Relaunch.
 - **Debug launch switches:** `-dd-level N` (jump to room N), `-dd-two YES` (two players), `SIMCTL_CHILD_DD_HP=0.2` (start the
   room at 20% health, to see the damage stages), `DD_CLASSIC_ART=1` (the old flat monsters), `SIMCTL_CHILD_DD_HEAL=1.2` (with `DD_HP=0.2`: heal a tenth every 1.2 s, debug builds only), `-dd-settings YES` (open parent settings at launch, debug builds only),
-  `-dd-boards-off "(heart.json,crown.json)"` (switch boards off). Example:
+  `-dd-boards-off "(heart.json,crown.json)"` (switch boards off), `-dd-regen YES` (turn on the idle-heal setting). Example:
   `SIMCTL_CHILD_DD_HP=0.2 xcrun simctl launch <udid> dev.greyhoundforty.DungeonDots -dd-level 12`.
 - **Contact sheets** (`mise run contact`) need `uv run --with playwright python -m playwright install chromium` once.
 - macOS `sed -i` needs an empty suffix (`sed -i '' …`); for multi-line edits a small Python script is safer.
