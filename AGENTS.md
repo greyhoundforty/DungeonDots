@@ -26,9 +26,11 @@ To un-freeze, make a bead for the specific port.
 
 1. **No fail state.** No move limits, timers or game-over screens. The worst thing that can happen is a slower win.
    *One opt-in exception:* a parent can switch on "Monster heals if you're slow" in settings (`dd-regen`, **off by default**; see
-   `Recovery.swift`). It only acts after 15 s of doing nothing (well after the 5 s hint), heals a few percent every 4 s, can give back
-   at most a quarter of a room's health, and never runs on the start card, the map, in light-puzzle bosses or while a finger is on the
-   board. Don't add any other timer without the same treatment: off by default, parent-controlled, capped so a win stays reachable.
+   `Recovery.swift`). The rule is: it only acts once the child has done nothing for 15 s (well after the 5 s hint), so the first heal
+   comes about 19 s in; it heals a few percent every 4 s, gives back at most a quarter of a room's health, and never runs on the
+   start card, the map, in light-puzzle bosses or while a finger is on the board. (`Recovery` is the pure rule; `GameScene` has to
+   pass it `allowed(...)`, which `dd-gob` does.) Don't add any other timer without the same treatment: off by default,
+   parent-controlled, capped so a win stays reachable.
 2. **No reading needed to play.** Show information with pictures: hearts for health, plasters for
    damage, a speech bubble with an item and "x3" for a boss's weakness. Text on cards is for the
    parent reading aloud.
@@ -204,7 +206,7 @@ JavaScript syntax check: extract the `<script>` block and run `node --check`.
 - **The app can crash at launch in the simulator** with an `AudioUnitInitialize` RPC timeout (audio engine start-up). Relaunch.
 - **Debug launch switches:** `-dd-level N` (jump to room N), `-dd-two YES` (two players), `SIMCTL_CHILD_DD_HP=0.2` (start the
   room at 20% health, to see the damage stages), `DD_CLASSIC_ART=1` (the old flat monsters), `SIMCTL_CHILD_DD_HEAL=1.2` (with `DD_HP=0.2`: heal a tenth every 1.2 s, debug builds only), `-dd-settings YES` (open parent settings at launch, debug builds only),
-  `-dd-boards-off "(heart.json,crown.json)"` (switch boards off), `-dd-regen YES` (turn on the idle-heal setting). Example:
+  `-dd-boards-off "(heart.json,crown.json)"` (switch boards off), `-dd-regen YES` (turn on the idle-heal setting; unlike the debug-only ones it also works in a release build, since it is just the saved setting). Example:
   `SIMCTL_CHILD_DD_HP=0.2 xcrun simctl launch <udid> dev.greyhoundforty.DungeonDots -dd-level 12`.
 - **Contact sheets** (`mise run contact`) need `uv run --with playwright python -m playwright install chromium` once.
 - macOS `sed -i` needs an empty suffix (`sed -i '' …`); for multi-line edits a small Python script is safer.
