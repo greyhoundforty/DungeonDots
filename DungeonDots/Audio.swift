@@ -164,6 +164,8 @@ final class Synth {
     func chime() { for (n, k) in [2, 4, 6].enumerated() { tone(scale[k], 0.18, vol: 0.12, delay: Double(n) * 0.06) } }
     func loopChord() { for (n, k) in [3, 5, 7].enumerated() { tone(scale[k], 0.4, vol: 0.14, delay: Double(n) * 0.05) } }
     func hit() { tone(200 + Double(Int.random(in: 0..<4)) * 15, 0.14, .square, vol: 0.07, slideTo: 90) }
+    /// A soft rising "all better" tune for when the monster heals (gentler than `chime`)
+    func heal() { for (n, k) in [1, 3, 5].enumerated() { tone(scale[k], 0.16, .triangle, vol: 0.08, delay: Double(n) * 0.07) } }
     func zing() { tone(880, 0.2, .square, vol: 0.06, delay: 0.03, slideTo: 1400) }
     /// A bomb going off: a low boom with a bright crack on top
     func boom() {
