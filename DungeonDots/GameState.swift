@@ -47,6 +47,12 @@ final class GameState {
         didSet { monsterStyle.save() }
     }
 
+    /// Opt-in "the monster heals a little if you take a very long time" (parents switch it on in settings). OFF by
+    /// default, because the game otherwise has no timers. Saved as `dd-regen`. See `Recovery`.
+    var recovery: Bool {
+        didSet { RecoverySetting.save(recovery) }
+    }
+
     /// Two-player pass-and-play (parents switch it on in settings): the players take turns, one move each. Saved.
     var twoPlayer: Bool {
         didSet {
@@ -108,6 +114,7 @@ final class GameState {
         music = UserDefaults.standard.object(forKey: Self.musicKey) as? Bool ?? true
         monsterStyle = MonsterStyle.load()
         boardSwitches = BoardSwitches.load()
+        recovery = RecoverySetting.load()
         twoPlayer = UserDefaults.standard.bool(forKey: Self.twoPlayerKey)
         turns = TurnOrder(players: twoPlayer ? 2 : 1)     // (property observers don't run inside init)
         Synth.shared.musicEnabled = music

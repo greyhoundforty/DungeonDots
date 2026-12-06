@@ -267,6 +267,7 @@ struct SettingsView: View {
                 Toggle("Music", isOn: $state.music)
                 Toggle("Buzzing (iPhone)", isOn: $state.haptics)
                 Toggle("Two players (take turns)", isOn: $state.twoPlayer)
+                Toggle("Monster heals if you're slow", isOn: $state.recovery)
 
                 // Dad's boards (files in Documents/Rooms): tap one to switch it off or on
                 if !boards.isEmpty {
