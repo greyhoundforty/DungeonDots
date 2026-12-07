@@ -228,6 +228,9 @@ JavaScript syntax check: extract the `<script>` block and run `node --check`.
   room at 20% health, to see the damage stages), `DD_CLASSIC_ART=1` (the old flat monsters), `SIMCTL_CHILD_DD_HEAL=1.2` (with `DD_HP=0.2`: heal a tenth every 1.2 s, debug builds only), `-dd-settings YES` (open parent settings at launch, debug builds only), `DD_TEST_BOARD='{json}'` (UI tests: write that board into Documents/Rooms; a normal launch removes it again),
   `-dd-boards-off "(heart.json,crown.json)"` (switch boards off), `DD_PLAY=1` (skip the start card and play at once, debug only), `-dd-regen YES` (turn on the idle-heal setting; unlike the debug-only ones it also works in a release build, since it is just the saved setting). Example:
   `SIMCTL_CHILD_DD_HP=0.2 xcrun simctl launch <udid> dev.greyhoundforty.DungeonDots -dd-level 12`.
+- **Reduce Motion on a simulator:** `xcrun simctl spawn <udid> defaults write com.apple.Accessibility ReduceMotionEnabled -bool true`
+  (and `-bool false` to undo), then relaunch the app. `GameScene.reduceMotion` and SwiftUI's `accessibilityReduceMotion` both pick it up.
+  To compare, take the same burst of `xcrun simctl io <udid> screenshot` frames with it on and off (the heal needs `DD_HP=0.2 DD_HEAL=1.2 DD_PLAY=1`).
 - **Contact sheets** (`mise run contact`) need `uv run --with playwright python -m playwright install chromium` once.
 - macOS `sed -i` needs an empty suffix (`sed -i '' …`); for multi-line edits a small Python script is safer.
 - **CI** (`.github/workflows/ci.yml`, required check `build-and-test`, macOS 15) runs on every PR and push to `main`. A newer push
