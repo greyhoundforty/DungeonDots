@@ -151,6 +151,7 @@ mise install                 # xcodegen
 mise run gen                 # write Config/Local.xcconfig from $DEVELOPMENT_TEAM + generate project
 mise run build               # compile for the simulator (use this to verify changes)
 mise run test                # all unit tests (XCTest, on the simulator named in $SIM_NAME)
+UITEST_DEST='id=<udid>' mise run uitest   # UI tests: rotate and tap a simulator (own scheme; CI does not run them yet)
 mise run sim                 # build, install, launch in the iPad simulator ($SIM_NAME)
 DEVICE=helio mise run device # build, install, launch on the paired iPad mini (unlock it first)
 mise run archive             # Release archive + App Store Connect .ipa in build/export (build number = timestamp)
@@ -170,6 +171,16 @@ exported `.ipa`; the upload step itself has not been run yet. `MARKETING_VERSION
 `mise run gen` rewrites `Config/Local.xcconfig` from that value, so if the variable is missing the team
 is blank and device signing fails. Don't hard-code the Team ID anywhere that's committed.
 `DEVICE` is a name from `xcrun devicectl list devices` (this Mac: `helio`, an iPad mini A17 Pro).
+
+**UI tests** (`DungeonDotsUITests/`, scheme `DungeonDotsUITests`, `mise run uitest`) launch the app on a simulator, turn the
+device and check real layout, using the debug launch switches. They need a simulator, so use an explicit UDID when more than one
+is booted. The first ones check the parent settings card (every button on screen, and the card keeping its 24 pt margin) in
+portrait and iPad landscape; they save screenshots to `/tmp/dd-uitests` (`UITEST_SHOT_DIR` changes that). Note: a screenshot
+taken while the iPad is on its side comes out portrait-shaped and cropped, so trust the measured frames, not the picture. The
+frames are in every failure message and are attached to the test report as `*-frames` text (`-quiet` hides plain prints).
+The scrolling fallback of the settings card is not covered (no screen is short enough to reach it; the tight layout wins first).
+**Orientation:** iPhones are portrait-only (`UISupportedInterfaceOrientations`); only iPads turn sideways, and iPad mini landscape is
+only 744 pt tall, which is why the settings card has a tighter layout and a scrolling fallback.
 
 `mise run test` runs everything in `DungeonDotsTests/` (over 100 tests) against the pure rules: `Board`, stickers, music,
 turn order, room save and layouts, entrance timing, monster styles and so on. Every new pure rule gets a test file there.

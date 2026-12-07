@@ -257,7 +257,34 @@ struct SettingsView: View {
     var body: some View {
         ZStack {
             Color.black.opacity(0.55).ignoresSafeArea()
-            VStack(spacing: 16) {
+            // Three tries, roomiest first, and the first that fits the screen wins: the normal card, then a
+            // tighter one (iPad on its side is only 744 pt tall), and only if even that is too tall a scrolling
+            // copy, so Close and "Go to room" can always be reached. (The start card does the same.)
+            ViewThatFits(in: .vertical) {
+                content(spacing: 16, padding: 26)
+                content(spacing: 8, padding: 16)
+                ScrollView { content(spacing: 8, padding: 16) }.scrollBounceBehavior(.basedOnSize)
+            }
+            .frame(maxWidth: 420)
+            .background(
+                RoundedRectangle(cornerRadius: 26)
+                    .fill(Color(hex: 0xf6e7c1))
+                    .overlay(RoundedRectangle(cornerRadius: 26).stroke(ink, lineWidth: 5))
+                    .background(RoundedRectangle(cornerRadius: 26).fill(ink).offset(y: 10))
+            )
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("settings-card")      // so a UI test can find the card and measure it
+            .padding(24)
+        }
+        .onAppear {
+            room = state.level
+            boards = RoomLayouts.entries(from: RoomLayouts.folder, n: GameScene.boardSize).entries
+        }
+    }
+
+    /// The card's contents. `spacing` and `padding` are the two things that shrink in the tighter versions.
+    private func content(spacing: CGFloat, padding: CGFloat) -> some View {
+        VStack(spacing: spacing) {
                 Text("For grown-ups")
                     .font(.system(size: 30, weight: .black, design: .rounded))
                     .foregroundStyle(Color(hex: 0xc2410c))
@@ -267,7 +294,10 @@ struct SettingsView: View {
                 Toggle("Music", isOn: $state.music)
                 Toggle("Buzzing (iPhone)", isOn: $state.haptics)
                 Toggle("Two players (take turns)", isOn: $state.twoPlayer)
-                Toggle("Monster heals if you're slow", isOn: $state.recovery)
+                Toggle(isOn: $state.recovery) {
+                    // (two lines allowed: on an iPhone the one-line version was cut off with "...")
+                    Text("Monster heals if you're slow").lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                }
 
                 // Dad's boards (files in Documents/Rooms): tap one to switch it off or on
                 if !boards.isEmpty {
@@ -305,20 +335,7 @@ struct SettingsView: View {
             .font(.system(size: 18, weight: .bold, design: .rounded))
             .tint(Color(hex: 0xff8a2a))
             .foregroundStyle(ink)
-            .padding(26)
-            .frame(maxWidth: 420)
-            .background(
-                RoundedRectangle(cornerRadius: 26)
-                    .fill(Color(hex: 0xf6e7c1))
-                    .overlay(RoundedRectangle(cornerRadius: 26).stroke(ink, lineWidth: 5))
-                    .background(RoundedRectangle(cornerRadius: 26).fill(ink).offset(y: 10))
-            )
-            .padding(24)
-        }
-        .onAppear {
-            room = state.level
-            boards = RoomLayouts.entries(from: RoomLayouts.folder, n: GameScene.boardSize).entries
-        }
+            .padding(padding)
     }
 }
 
