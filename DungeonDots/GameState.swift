@@ -125,6 +125,7 @@ final class GameState {
         // Debug only: launch with `-dd-settings YES` to open the parent settings card straight away, so it can be
         // checked in a simulator without the 2-second long-press (the argument is read as a UserDefaults value).
         showSettings = UserDefaults.standard.bool(forKey: "dd-settings")
+        RoomLayouts.applyTestBoard(json: ProcessInfo.processInfo.environment["DD_TEST_BOARD"])   // UI tests only (see there)
         #endif
     }
 

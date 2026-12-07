@@ -128,3 +128,25 @@ enum RoomLayouts {
         FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("Rooms")
     }
 }
+
+#if DEBUG
+extension RoomLayouts {
+    /// The file name the UI tests' board is written under. It sorts last, and the later file wins a room, so while it
+    /// exists it overrides any real board for the same room (which is what a test wants). A normal launch deletes it
+    /// before the scene loads, so it never reaches real play.
+    static let testBoardFile = "zz-ui-test.json"
+
+    /// Debug only. The UI tests pass a board as JSON in the launch environment (`DD_TEST_BOARD`) so they don't depend
+    /// on whatever happens to be in a simulator's Documents/Rooms: it is written there. With no JSON (any normal
+    /// launch) a leftover test board is removed, so it never lingers in the settings list. Other boards are untouched.
+    static func applyTestBoard(json: String?, in folder: URL = RoomLayouts.folder) {
+        let file = folder.appendingPathComponent(testBoardFile)
+        if let json {
+            try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try? Data(json.utf8).write(to: file)
+        } else {
+            try? FileManager.default.removeItem(at: file)
+        }
+    }
+}
+#endif
