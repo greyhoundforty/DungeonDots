@@ -369,6 +369,7 @@ final class GameScene: SKScene {
             recovery = Recovery(maxHp: maxHp, regained: saved.regained ?? 0)   // the cap carries over a relaunch
             shownHp = CGFloat(hp)
             heartsLeft = Int((Double(hp) / (Double(maxHp) / Double(max(1, hearts.count)))).rounded(.up))
+            updateHealthSummary()
             resumed = true
         }
         if !resumed {
@@ -400,6 +401,7 @@ final class GameScene: SKScene {
             hp = max(1, Int((Double(maxHp) * f).rounded()))
             shownHp = CGFloat(hp)
             m.setHealth(CGFloat(hp) / CGFloat(maxHp))
+            updateHealthSummary()
         }
         // Debug only: DD_HEAL=1.5 (with DD_HP=0.2) heals about a tenth of the health every 1.5 s until full, so the
         // reverse of the damage stages (plasters peeling, hearts refilling, sparkle) can be watched on a simulator.
@@ -898,6 +900,7 @@ final class GameScene: SKScene {
         m.hit()
         m.setHealth(CGFloat(hp) / CGFloat(maxHp))      // bandages, worried face, dizzy stars, shrinking
         popEmptiedHearts()
+        updateHealthSummary()
         Synth.shared.hit()
         floatNumber(for: dmg)
         let top = CGPoint(x: mx, y: my + ms * 0.2)
@@ -1136,11 +1139,10 @@ final class GameScene: SKScene {
     static var reduceMotion: Bool { UIAccessibility.isReduceMotionEnabled }
 
     /// Keep the text VoiceOver reads for the board in step with the monster's health.
+    /// It has to be called whenever `hp` changes (a bonk, a heal, a resumed room), or VoiceOver keeps saying the
+    /// monster is at full health.
     private func updateHealthSummary() {
-        guard maxHp > 0 else { return }
-        let total = max(1, hearts.count)
-        let left = Int((Double(hp) / (Double(maxHp) / Double(total))).rounded(.up))
-        state.healthSummary = "Monster has \(min(left, total)) of \(total) hearts left"
+        state.healthSummary = HealthSummary.text(hp: hp, maxHp: maxHp, hearts: hearts.count)
     }
 
     // MARK: - Effects

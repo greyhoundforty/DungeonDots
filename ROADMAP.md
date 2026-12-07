@@ -93,8 +93,12 @@ Off by default and switched on by a parent, because it bends design rule 1 (no t
   the screen; it now picks a roomy layout, then a tighter one, then a scrolling copy (`ViewThatFits`), and the long "Monster heals if you're slow"
   label no longer truncates on an iPhone. iPhones are portrait-only, so there is no iPhone-landscape case. Found and checked with the new UI tests.
   Not checked: other iPhone sizes, Dynamic Type (the card uses fixed font sizes), the start card and map in landscape, the real iPad.
-- [ ] **UI tests that tap** (`dd-do7`): the target, scheme and `mise run uitest` now exist with two layout tests; still to add: Play, long-press
-  to open settings, toggling a board tile, closing settings, touch resetting the idle-heal clock.
+- [x] **UI tests that tap** (`dd-do7`): `FlowUITests` (5 tests) join the 2 layout tests: Play, long-press into settings and Close, a quick tap only
+  mutes, a board tile switches Off and stays Off after a relaunch, and a touch restarts the idle-heal clock. 176 unit tests and all 7 UI tests pass
+  on the iPad mini and iPhone 17 simulators; the heal test was mutation-checked (without the touch it fails). Not done: CI does not run them yet
+  (about 2 minutes, simulator-dependent), the board tile on a real touch, the real iPad.
+  *Found on the way:* the text VoiceOver reads for the board ("Monster has N of 5 hearts left") was only set when a room was built or the monster
+  healed, so it said "5 of 5" through a whole room of bonks; it now follows the monster's real health (`HealthSummary`, pure and tested).
 - [ ] **Reduce Motion variants on the simulator** (`dd-128`).
 
 ## Ideas for next (none are beads yet)

@@ -92,6 +92,7 @@ Entrance.swift        Pure timing of a monster's arrival (`EntrancePlan`); `Mons
 Monster.swift         MonsterSpec (data) · MonsterArt (drawing) · MonsterNode (animated puppet:
                       blink, gaze, wings, hit face, damage stages via setHealth, which also heals: marks come off, `healSparkle`)
 HurtStage.swift       Pure: which damage look (0-3) a health value shows, with a small margin when healing so it doesn't flicker
+HealthSummary.swift   Pure: the sentence VoiceOver reads for the board ("Monster has 3 of 5 hearts left"); `GameScene` refreshes it after a bonk, heal or resume
 Recovery.swift        Pure opt-in idle healing: `Recovery` (grace, interval, step, per-room cap, `allowed`) and `RecoverySetting` (`dd-regen`,
                       default off). `GameState.recovery` holds the switch. `GameScene.update` ticks it and calls `heal` (a fresh `Recovery` per room;
                       `regained` is saved in `RoomSnapshot` so the cap survives closing the app).
@@ -174,8 +175,13 @@ is blank and device signing fails. Don't hard-code the Team ID anywhere that's c
 
 **UI tests** (`DungeonDotsUITests/`, scheme `DungeonDotsUITests`, `mise run uitest`) launch the app on a simulator, turn the
 device and check real layout, using the debug launch switches. They need a simulator, so use an explicit UDID when more than one
-is booted. The first ones check the parent settings card (every button on screen, and the card keeping its 24 pt margin) in
-portrait and iPad landscape; they save screenshots to `/tmp/dd-uitests` (`UITEST_SHOT_DIR` changes that). Note: a screenshot
+is booted. `LayoutUITests` check the parent settings card (every button on screen, and the card keeping its 24 pt margin) in
+portrait and iPad landscape. `FlowUITests` tap and hold through the real app: Play dismisses the start card; holding the sound
+button for 2 s opens settings and Close closes them while a quick tap only mutes; tapping a board tile switches it Off and the choice
+survives a relaunch; and (slow, about a minute) touching the board restarts the idle-heal clock, with an untouched monster as the
+control. The whole suite takes about 2 minutes. They start from a known state with launch arguments (`-dd-level 1 -dd-room NONE
+-dd-boards-off "()" -dd-regen NO`; any value given on the command line overrides what is saved) and a board the app writes for them
+(`DD_TEST_BOARD`, debug only, see `RoomLayouts.applyTestBoard`). They save screenshots to `/tmp/dd-uitests` (`UITEST_SHOT_DIR` changes that). Note: a screenshot
 taken while the iPad is on its side comes out portrait-shaped and cropped, so trust the measured frames, not the picture. The
 frames are in every failure message and are attached to the test report as `*-frames` text (`-quiet` hides plain prints).
 The scrolling fallback of the settings card is not covered (no screen is short enough to reach it; the tight layout wins first).
@@ -219,7 +225,7 @@ JavaScript syntax check: extract the `<script>` block and run `node --check`.
   start on a hand-driven mini; an iPad Pro simulator ran the tests fine.
 - **The app can crash at launch in the simulator** with an `AudioUnitInitialize` RPC timeout (audio engine start-up). Relaunch.
 - **Debug launch switches:** `-dd-level N` (jump to room N), `-dd-two YES` (two players), `SIMCTL_CHILD_DD_HP=0.2` (start the
-  room at 20% health, to see the damage stages), `DD_CLASSIC_ART=1` (the old flat monsters), `SIMCTL_CHILD_DD_HEAL=1.2` (with `DD_HP=0.2`: heal a tenth every 1.2 s, debug builds only), `-dd-settings YES` (open parent settings at launch, debug builds only),
+  room at 20% health, to see the damage stages), `DD_CLASSIC_ART=1` (the old flat monsters), `SIMCTL_CHILD_DD_HEAL=1.2` (with `DD_HP=0.2`: heal a tenth every 1.2 s, debug builds only), `-dd-settings YES` (open parent settings at launch, debug builds only), `DD_TEST_BOARD='{json}'` (UI tests: write that board into Documents/Rooms; a normal launch removes it again),
   `-dd-boards-off "(heart.json,crown.json)"` (switch boards off), `DD_PLAY=1` (skip the start card and play at once, debug only), `-dd-regen YES` (turn on the idle-heal setting; unlike the debug-only ones it also works in a release build, since it is just the saved setting). Example:
   `SIMCTL_CHILD_DD_HP=0.2 xcrun simctl launch <udid> dev.greyhoundforty.DungeonDots -dd-level 12`.
 - **Contact sheets** (`mise run contact`) need `uv run --with playwright python -m playwright install chromium` once.

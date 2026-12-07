@@ -98,3 +98,42 @@ final class BoardSwitchesTests: XCTestCase {
         XCTAssertTrue(bad.preview(n: n).isEmpty)
     }
 }
+
+/// Debug-only helper the UI tests use: they pass a board as JSON in the launch environment and the app writes it
+/// into Documents/Rooms, and a normal launch removes it again so it never lingers on a simulator.
+final class TestBoardSeedTests: XCTestCase {
+    private func folder() throws -> URL {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("seed-\(UUID().uuidString)")
+        addTeardownBlock { try? FileManager.default.removeItem(at: dir) }
+        return dir
+    }
+    private let json = #"{"name":"UI Test Board","room":2,"rows":["003300","032230","322223","322223","032230","003300"]}"#
+
+    func testWritesTheBoardWhenGivenJSONAndItLoads() throws {
+        let dir = try folder()
+        RoomLayouts.applyTestBoard(json: json, in: dir)
+        let loaded = RoomLayouts.entries(from: dir, n: 6)
+        XCTAssertEqual(loaded.entries.map(\.file), [RoomLayouts.testBoardFile])
+        XCTAssertEqual(loaded.entries.first?.layout.name, "UI Test Board")
+        XCTAssertEqual(loaded.entries.first?.layout.room, 2)
+    }
+
+    func testRemovesItAgainWhenThereIsNoJSON() throws {
+        let dir = try folder()
+        RoomLayouts.applyTestBoard(json: json, in: dir)
+        RoomLayouts.applyTestBoard(json: nil, in: dir)
+        XCTAssertTrue(RoomLayouts.entries(from: dir, n: 6).entries.isEmpty)
+    }
+
+    func testNothingToRemoveIsFine() throws {
+        RoomLayouts.applyTestBoard(json: nil, in: try folder())      // the folder doesn't even exist: no crash
+    }
+
+    func testOtherBoardsAreLeftAlone() throws {
+        let dir = try folder()
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try Data(json.utf8).write(to: dir.appendingPathComponent("heart.json"))
+        RoomLayouts.applyTestBoard(json: nil, in: dir)
+        XCTAssertEqual(RoomLayouts.entries(from: dir, n: 6).entries.map(\.file), ["heart.json"])
+    }
+}
