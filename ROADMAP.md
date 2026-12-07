@@ -99,7 +99,10 @@ Off by default and switched on by a parent, because it bends design rule 1 (no t
   (about 2 minutes, simulator-dependent), the board tile on a real touch, the real iPad.
   *Found on the way:* the text VoiceOver reads for the board ("Monster has N of 5 hearts left") was only set when a room was built or the monster
   healed, so it said "5 of 5" through a whole room of bonks; it now follows the monster's real health (`HealthSummary`, pure and tested).
-- [ ] **Reduce Motion variants on the simulator** (`dd-128`).
+- [x] **Reduce Motion variants on the simulator** (`dd-128`). Checked on the iPad mini 26.2 simulator with Reduce Motion on, against the
+  same frames with it off: the light-boss start card shows the finished line with the finger at its end and does not move; a healing
+  monster loses its stars, second plaster and worried face by fading in place (no tilt), and the heal sparkle is a couple of tiny
+  stars instead of an arc of 5-7 that climbs. Not checked: the shake and star burst on a bonk (needs a touch), a real device, the real iPad.
 
 ## Ideas for next (none are beads yet)
 
