@@ -19,14 +19,13 @@ Project instructions live in AGENTS.md (shared with other coding agents).
 
 ## Picking up in a fresh session (e.g. after updating the desktop app)
 
-Nothing is in flight: all beads are closed, everything is merged to `main`, CI is green and the beads database is pushed.
-To get oriented:
+What is in flight changes often, so don't trust a status written here. To get oriented:
 
 ```sh
-bd prime && bd stats                  # live task state (28 of 28 closed on 2026-12-05)
+bd prime && bd ready                  # live task state
 git fetch origin && git log --oneline -5 origin/main
-gh pr list                            # should be empty
-git worktree list                     # only the main checkout, plus this session's own worktree
+gh pr list                            # open PRs
+git worktree list                     # the main checkout, plus any session worktrees
 ```
 
 In the main checkout run `git pull --ff-only` (it can be many commits behind). In a new worktree, answer mise's trust prompt and
