@@ -204,9 +204,9 @@ JavaScript syntax check: extract the `<script>` block and run `node --check`.
 
 ## Known state and gotchas
 
-- **Status (2026-12-05):** every bead is closed and merged to `main`; CI is green. The game has been played to a win on the
-  iPad mini and iPhone 17 simulators (portrait and iPad landscape) and installs on the paired iPad mini. A hands-on playtest
-  on the real iPad for *feel* is still worth doing (see "Ideas for next" in `ROADMAP.md`).
+- **Status:** the game has been played to a win on the iPad mini and iPhone 17 simulators (portrait and iPad landscape) and
+  installs on the paired iPad mini. A hands-on playtest on the real iPad for *feel* is still worth doing (`dd-dkv`). What is open
+  right now is in `bd ready` and `gh pr list`, not in this file.
 - A launch fails with "device was not, or could not be, unlocked" if the iPad is locked. Unlock it
   and rerun, or just retry the `devicectl … launch` step.
 - `SKCropNode` is used for the eye irises and the heart fill. Masks use alpha.
@@ -279,9 +279,9 @@ a room, the later file name wins, and switching it off hands the room to the ear
 
 - **Tasks live in beads (`bd`)**, prefix `dd-`. Don't keep TODO lists in markdown. `ROADMAP.md` is a
   readable snapshot with bead IDs, so check `bd` for the live state.
-- **Backlog:** run `bd ready` (it is the live list; this file doesn't name open beads, so it can't go stale). As of
-  2026-12-05 the work that needs the owner is the first TestFlight upload (`dd-7jb`) and the iPad play-test (`dd-dkv`). The beads
-  database was last pushed to the Dolt remote on 2026-12-05 (`bd dolt push`). "Ideas for next" at the bottom of `ROADMAP.md`
+- **Backlog:** run `bd ready` (it is the live list; this file doesn't name open beads, so it can't go stale). Work that
+  needs the owner has been the first TestFlight upload (`dd-7jb`) and the iPad play-test (`dd-dkv`). Push the beads database with
+  `bd dolt push` when asked. "Ideas for next" at the bottom of `ROADMAP.md`
   lists what could come next; make a bead (`bd create`) before starting one.
 - **Start:** `bd prime`, then `bd ready`. Claim work with `bd update <id> --claim`, finish with `bd close <id> --reason "…"`.
 - **Git:** `origin` is `git@github.com:greyhoundforty/DungeonDots.git`, default branch `main`. Beads syncs through a Dolt remote
