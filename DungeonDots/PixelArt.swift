@@ -32,6 +32,14 @@ enum PixelArt {
         return p
     }
 
+    /// Gear (helmets, capes, ...) is the same picture on every monster, so it snaps to its own small palette rather than the
+    /// monster's: otherwise a blue scarf would be pulled towards Boo's pale blues and look different on each one.
+    static let gearPalette: [UIColor] = {
+        var p: [UIColor] = [Palette.ink, UIColor.white]
+        for t in [Palette.steel, Palette.gold, Palette.wood, Palette.scarf, Palette.cape] { p += [t.base, t.dark, t.light] }
+        return p
+    }()
+
     /// Convert `tex` (see file comment). Same size out as in.
     static func convert(_ tex: SKTexture, palette: [UIColor]) -> SKTexture {
         let size = tex.size()

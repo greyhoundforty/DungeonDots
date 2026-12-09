@@ -65,6 +65,10 @@ enum Palette {
     static let goo   = Tone(0x7fe07a, 0x3f9e4f, 0xe3ffd0)     // the slime boss's colour
     static let horn  = Tone(0xfff4dc, 0xd9c39a, 0xffffff)
     static let sweat = Tone(0x8fd3ff, 0x4f9fd6, 0xffffff)
+    // Monster gear (MonsterGear): steel for helmets, shield rims and swords; blue cloth for scarves; red for capes
+    static let steel = Tone(0xc3cde0, 0x6f7b95, 0xf4f8ff)
+    static let scarf = Tone(0x4f7cf0, 0x2c4bb0, 0xc3d3ff)
+    static let cape  = Tone(0xe0404f, 0x9a1f35, 0xffa8ae)
 }
 
 /// Everything that changes from world to world: wall, board slab, torch flame. The colours are

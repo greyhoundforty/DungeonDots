@@ -90,6 +90,10 @@ Off by default and switched on by a parent, because it bends design rule 1 (no t
   opening fill re-colour treasures that match the one to their left or above; if that leaves no pair, one is planted. Refills are still
   plain random. Tested by averaging neighbouring pairs over 300 boards (room 12 under 60% of room 5) and a 500-board always-has-a-move check.
   Looked at rooms 3 and 10 on the iPad mini 26.1 simulator. Not checked: how it *feels* on the real iPad (`dd-dkv`).
+- [x] **Gear for recycled monsters** (`dd-d80`): from room 9, when the six monsters start repeating, each section of rooms gives everyone a new
+  outfit (`MonsterGear`: helmet+shield, scarf+sword, helmet+cape+scarf, then round again; bosses skip the helmet). Cosmetic only. Checked all six
+  monsters plus bosses in cel, and three of them in pixel and voxel, on the iPad mini 26.1 simulator. Not checked: the real iPad, iPhone,
+  and the white hit-flash (it covers the body, not the gear). Ideas: colour variants per lap, gear in the sticker book.
 
 ## Layout and UI tests
 
