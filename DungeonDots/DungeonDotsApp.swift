@@ -298,6 +298,9 @@ struct SettingsView: View {
                     // (two lines allowed: on an iPhone the one-line version was cut off with "...")
                     Text("Monster heals if you're slow").lineLimit(2).fixedSize(horizontal: false, vertical: true)
                 }
+                Toggle(isOn: $state.bossHeal) {
+                    Text("Bosses can heal a little").lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                }
 
                 // Dad's boards (files in Documents/Rooms): tap one to switch it off or on
                 if !boards.isEmpty {

@@ -40,6 +40,21 @@ struct Recovery: Equatable {
     /// hp a whole room can give back for a monster with this much health: a quarter, never less than 1
     static func cap(maxHp: Int) -> Int { max(1, Int(Double(maxHp) * capFraction)) }
 
+    /// Can the boss still heal? (Used to decide whether a heal is even on the menu this turn.)
+    func canHeal(hp: Int) -> Bool {
+        hp > 0 && hp < maxHp && regained < Self.cap(maxHp: maxHp)
+    }
+
+    /// A boss's own heal (dd-kwj, parent opt-in via `BossHealSetting`): twice an idle step, about 8%. It counts toward the
+    /// SAME cap as idle recovery, so however the two are mixed a room never gives back more than a quarter of its health.
+    /// Returns how much to heal (0 if the cap is used up, the monster is full, or already beaten).
+    mutating func bossHeal(hp: Int) -> Int {
+        guard canHeal(hp: hp) else { return 0 }
+        let amount = min(Self.step(maxHp: maxHp) * 2, maxHp - hp, Self.cap(maxHp: maxHp) - regained)
+        regained += amount
+        return amount
+    }
+
     /// Should the recovery clock run at all right now? Only when a parent turned it on, it is an ordinary
     /// dot-board room (light-puzzle beams are paid once per colour, so they never heal), the room isn't won,
     /// the game is being played (not the start card or the map) and no finger is on the board.

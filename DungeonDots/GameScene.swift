@@ -144,6 +144,21 @@ final class GameScene: SKScene {
     /// The opt-in idle healing for this room (see `Recovery`). Rebuilt for every room; only ticks when a parent switched it on.
     private var recovery = Recovery(maxHp: 10)
     private var idle: TimeInterval = 0
+    /// What the boss did on its last turn (so a scramble or heal never happens twice in a row). Reset for every room.
+    private var lastTrick: BossTrick?
+    /// Debug only: `DD_TRICK=scramble|heal|signature` forces the boss's roll, to see each trick on a simulator.
+    private let forcedTrick: Double? = {
+        #if DEBUG
+        switch ProcessInfo.processInfo.environment["DD_TRICK"] {
+        case "signature": return 0.0       // the low end of the roll is always the signature trick
+        case "scramble": return 0.7        // lands in the scramble slice whether or not healing is on the menu
+        case "heal": return 0.95           // the top 20%
+        default: return nil
+        }
+        #else
+        return nil
+        #endif
+    }()
     private var lastTime: TimeInterval = 0
     private var hint: [Cell]?
     private var bonkLabels: [String: SKTexture] = [:]       // "-1" etc. drawn once, then reused for every hit
@@ -205,6 +220,10 @@ final class GameScene: SKScene {
         // Debug only: DD_PLAY=1 skips the start card and starts playing straight away (there is no tap tool in a
         // simulator), so things that only happen while playing, like the idle recovery, can be watched.
         if ProcessInfo.processInfo.environment["DD_PLAY"] != nil { startLevel(resume: true) }
+        #if DEBUG
+        // With DD_TRICK set, a boss takes one forced turn 3 s into play, so each trick can be seen without making 3 moves first
+        if forcedTrick != nil { run(.sequence([.wait(forDuration: 3), .run { [weak self] in self?.stomp() }])) }
+        #endif
         #endif
     }
     required init?(coder: NSCoder) { fatalError("not used") }
@@ -339,6 +358,7 @@ final class GameScene: SKScene {
         maxHp = Int((Double(12 + room * 6) * (spec.boss ? 1.5 : 1)).rounded())
         hp = maxHp
         recovery = Recovery(maxHp: maxHp)          // a fresh room starts with nothing healed yet
+        lastTrick = nil
         shownHp = CGFloat(hp)
         buildHearts()
         won = false; moves = 0; idle = 0
@@ -1018,6 +1038,15 @@ final class GameScene: SKScene {
     /// Rubble can't be connected; clear a dot next to it to crack it.
     private func stomp() {
         guard !won, spec.boss else { return }
+        // Each turn is a small roll between the boss's own trick, a scramble, and (if a parent allows it) a heal
+        let trick = BossTricks.roll(forcedTrick ?? Double.random(in: 0..<1),
+                                    healAllowed: state.bossHeal && recovery.canHeal(hp: hp), last: lastTrick)
+        lastTrick = trick
+        switch trick {
+        case .scramble: scrambleAttack(); return
+        case .heal: bossHeal(); return
+        case .signature: break
+        }
         switch spec.attack {
         case .goo:   slimeAttack(); return
         case .swap:  batAttack(); return
@@ -1036,6 +1065,31 @@ final class GameScene: SKScene {
             burst(at: center(cell.c, CGFloat(cell.r)), color: Palette.stone.light, count: 8)
         }
         refreshDots()        // ensureMove may have re-coloured the board
+    }
+
+    /// The boss re-deals the board: every ordinary treasure trades colours with another, popping back in with a little
+    /// whoosh. Nothing is lost and a move always exists. (The screen shake respects Reduce Motion; the pop is small.)
+    private func scrambleAttack() {
+        shake(0.25)
+        let moved = board.scramble(avoiding: path)
+        guard !moved.isEmpty else { return }
+        Synth.shared.scramble()
+        Haptics.pop()
+        refreshDots()
+        for cell in moved {
+            let d = dot(cell)
+            d.sprite.setScale(0.2)
+            d.sprite.run(.sequence([.wait(forDuration: Double(cell.c) * 0.03), .scale(to: 1, duration: 0.25)]))
+        }
+        burst(at: center(N / 2, CGFloat(N / 2)), color: UIColor(hex: 0xcfd8ff), count: Self.reduceMotion ? 6 : 14)
+        saveDirty = true
+    }
+
+    /// The boss gets a little health back (only when a parent switched it on; shares the idle-recovery cap).
+    private func bossHeal() {
+        let amount = recovery.bossHeal(hp: hp)
+        guard amount > 0 else { return }
+        heal(amount)                                  // sparkle, sound and hearts; raising hp also marks the room to be saved
     }
 
     /// The bat boss's turn: two treasures swap places. The pictures slide across to each other's cell.

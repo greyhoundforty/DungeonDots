@@ -53,6 +53,12 @@ final class GameState {
         didSet { RecoverySetting.save(recovery) }
     }
 
+    /// Opt-in "bosses sometimes heal a little on their turn" (parents switch it on in settings, `dd-bossheal`). OFF by
+    /// default. It shares the idle-recovery cap, so a room never gives back more than a quarter. See `BossTricks`.
+    var bossHeal: Bool {
+        didSet { BossHealSetting.save(bossHeal) }
+    }
+
     /// Two-player pass-and-play (parents switch it on in settings): the players take turns, one move each. Saved.
     var twoPlayer: Bool {
         didSet {
@@ -115,6 +121,7 @@ final class GameState {
         monsterStyle = MonsterStyle.load()
         boardSwitches = BoardSwitches.load()
         recovery = RecoverySetting.load()
+        bossHeal = BossHealSetting.load()
         twoPlayer = UserDefaults.standard.bool(forKey: Self.twoPlayerKey)
         turns = TurnOrder(players: twoPlayer ? 2 : 1)     // (property observers don't run inside init)
         Synth.shared.musicEnabled = music
