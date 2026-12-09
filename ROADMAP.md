@@ -98,6 +98,11 @@ Off by default and switched on by a parent, because it bends design rule 1 (no t
   now has 4 pairs (was 3), and the generator prefers boards a shortest-route-in-turn player can't beat (`isNaivelySolvable`). Still solvable by construction;
   tests cover coverage, solvability and "harder than the old generator". Looked at rooms 8 and 16 on the iPad mini 26.1 simulator. Not checked: real-iPad feel
   (`dd-dkv`), and a play-through to a win on the new boards. Honest limit: about half of room 8 and 16 boards can still be beaten by the naive method.
+- [x] **Boss tricks: scramble and opt-in heal** (`dd-kwj`): a classic boss's turn is now a roll (`BossTricks`): its own trick, a scramble of the
+  whole board (`Board.scramble`), or, with the new parent switch "Bosses can heal a little" (`dd-bossheal`, off by default), a heal of about 8% that shares
+  idle recovery's quarter-of-the-room cap. Rule 1 in `AGENTS.md` now names both opt-in exceptions. Checked on the iPad mini simulator with the debug switch
+  `DD_TRICK`: the heal (hearts and face recover) and a scramble (full valid board); UI layout tests pass with the extra settings row. Not checked: a scramble
+  caught mid-drag on a device, the real iPad, a long boss fight with every trick in turn.
 
 ## Layout and UI tests
 
@@ -120,8 +125,9 @@ Off by default and switched on by a parent, because it bends design rule 1 (no t
 
 - **Play it on the real iPad for feel** (`dd-qgn` was checked on simulators): drag comfort, sound levels, how long a room takes,
   and whether the entrance and Reduce Motion behave.
-- **First real `mise run upload`** to TestFlight. It needs the app record in App Store Connect and an API key; it has only been
-  run as far as the exported `.ipa`.
+- [x] **First real `mise run upload`** to TestFlight (`dd-7jb`, 2026-12-09): run by the owner with their App Store Connect key;
+  `UPLOAD SUCCEEDED`, delivery accepted. Not recorded here: how the build did in App Store Connect processing, or an install through
+  the TestFlight app.
 - [x] **Decide the web prototype's future** (`dd-bal`): frozen, iOS first (2026-12-05). `web/editor.html` stays maintained because it
   makes the boards the app loads. Un-freezing would need a bead per feature port.
 - [x] **A start-card hint picture for light bosses** (`dd-365`): the card before room 8, 16, ... shows a finger dragging a line between two

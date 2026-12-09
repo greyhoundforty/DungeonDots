@@ -25,11 +25,14 @@ To un-freeze, make a bead for the specific port.
 ## Design rules for a 5-year-old (don't break these)
 
 1. **No fail state.** No move limits, timers or game-over screens. The worst thing that can happen is a slower win.
-   *One opt-in exception:* a parent can switch on "Monster heals if you're slow" in settings (`dd-regen`, **off by default**; see
+   *Two opt-in exceptions.* (1) A parent can switch on "Monster heals if you're slow" in settings (`dd-regen`, **off by default**; see
    `Recovery.swift`). The rule is: it only acts once the child has done nothing for 15 s (well after the 5 s hint), so the first heal
    comes about 19 s in; it heals a few percent every 4 s, gives back at most a quarter of a room's health, and never runs on the
    start card, the map, in light-puzzle bosses or while a finger is on the board. (`Recovery` is the pure rule; `GameScene` has to
-   pass it `allowed(...)`, which `dd-gob` does.) Don't add any other timer without the same treatment: off by default,
+   pass it `allowed(...)`, which `dd-gob` does.) (2) A parent can switch on "Bosses can heal a little" (`dd-bossheal`, **off by
+   default**, `dd-kwj`): on a classic boss's turn the roll can come up "heal", which gives back about 8% (`Recovery.bossHeal`). It
+   shares idle recovery's quarter-of-the-room cap, so the two together never give back more than that, it is never twice in a
+   row, and light-puzzle bosses never heal. Don't add any other timer or heal without the same treatment: off by default,
    parent-controlled, capped so a win stays reachable.
 2. **No reading needed to play.** Show information with pictures: hearts for health, plasters for
    damage, a speech bubble with an item and "x3" for a boss's weakness. Text on cards is for the
@@ -75,7 +78,7 @@ LightLayer.swift      SKNode that draws that puzzle (gems, glowing paths, hint t
 LightHint.swift       The start-card picture before a light boss: pure `LightHintPlan` (route + timing, unit tested) and
                       `LightHintView` (SwiftUI: a finger drags a line between two gems; static under Reduce Motion)
 GameState.swift       @Observable state shared by SwiftUI and the scene; saved in UserDefaults
-                      (dd-level, dd-muted, dd-haptics, dd-stickers, dd-music, dd-room, dd-two, dd-monsterstyle, dd-boards-off, dd-regen)
+                      (dd-level, dd-muted, dd-haptics, dd-stickers, dd-music, dd-room, dd-two, dd-monsterstyle, dd-boards-off, dd-regen, dd-bossheal)
 RoomSave.swift        Pure save of a half-played room (grid, hp, moves, boss weakness as JSON in `dd-room`); `GameScene` writes it
                       once the board settles after a change, resumes it on launch / Play, clears it on a fresh start or a win.
                       Light-puzzle boss rooms aren't saved. Invalid or mismatched saves are ignored.
@@ -99,7 +102,12 @@ MonsterGearArt.swift  The pictures and placement for each `GearPiece` (drawn in 
                       `gear.*` so `MonsterStyle` snaps them to their own small palette (`PixelArt.gearPalette`) in pixel and voxel.
 HurtStage.swift       Pure: which damage look (0-3) a health value shows, with a small margin when healing so it doesn't flicker
 HealthSummary.swift   Pure: the sentence VoiceOver reads for the board ("Monster has 3 of 5 hearts left"); `GameScene` refreshes it after a bonk, heal or resume
-Recovery.swift        Pure opt-in idle healing: `Recovery` (grace, interval, step, per-room cap, `allowed`) and `RecoverySetting` (`dd-regen`,
+BossTricks.swift      Pure (`dd-kwj`): what a classic boss does on its turn. `BossTricks.roll` picks between its own trick (weight 5),
+                      a scramble of the board (3) and, only if `BossHealSetting` (`dd-bossheal`, default off) allows and there is
+                      cap left, a heal (2); never a scramble or heal twice in a row. `Board.scramble` re-deals the ordinary treasures'
+                      colours (specials and the dragged chain stay put, `ensureMove` after).
+Recovery.swift        Pure opt-in idle healing: `Recovery` (grace, interval, step, per-room cap, `allowed`, plus `canHeal`/`bossHeal`
+                      for the boss's heal on the same cap) and `RecoverySetting` (`dd-regen`,
                       default off). `GameState.recovery` holds the switch. `GameScene.update` ticks it and calls `heal` (a fresh `Recovery` per room;
                       `regained` is saved in `RoomSnapshot` so the cap survives closing the app).
 MonsterStyle.swift    Art style of the monsters (cel / pixel / voxel), saved in `dd-monsterstyle`. `MonsterStyle.apply`
@@ -121,7 +129,7 @@ animates falling dots (`Dot.y` → row), the health hearts, the hint and the mon
 
 **Light-puzzle bosses** (`dd-ox3`): bosses alternate: classic dot-board bosses (rooms 4, 12, 20, 28...) are Gloop, Batty, Rocky, Boo in turn, each with
 its own gentle attack every `stompEvery` moves (`MonsterSpec.attack`: goo, swap two treasures, rubble, hide two
-treasures for one move); the light-puzzle bosses (rooms 8, 16...) are Cyclops and Dragon Pup (`MonsterSpec.bossIndex`,
+treasures for one move; since `dd-kwj` each turn is a roll, see `BossTricks`: that trick, a board scramble or an opt-in heal); the light-puzzle bosses (rooms 8, 16...) are Cyclops and Dragon Pup (`MonsterSpec.bossIndex`,
 `FlowPuzzle.isLightBoss`). `startLevel()` then hides the dot board and shows
 `lightLayer`, a 6x6 puzzle with 4 pairs (room 8) or 5 (later; 5 is one per treasure colour). You drag from a light to its twin.
 Rules (all in `FlowPuzzle`): paths never overlap; dragging onto another colour's path cuts it back, never an error;
@@ -150,7 +158,7 @@ It works in reverse too (`dd-ipz`): if health goes UP, the size grows back and e
 (plasters peel up and fade, stars and tears fade, the normal face returns). `HurtStage.next` picks the stage; going down needs
 health a little (`healMargin`) above the line so a heal then a bonk at the line doesn't flicker. `GameScene.heal(_:)` raises
 `hp`, calls `setHealth`, plays `MonsterNode.healSparkle` and `Synth.heal()`; the hearts refill by themselves because
-`updateHearts` redraws them from `shownHp` every frame. The only caller in a normal game is the opt-in idle recovery
+`updateHearts` redraws them from `shownHp` every frame. The only callers in a normal game are the opt-in idle recovery and the opt-in boss heal
 (`Recovery`, ticked from `GameScene.update` when a parent switched it on: a heal starts about 19 s into doing nothing, then every 4 s,
 at most a quarter of the room's health in total, and the cap is saved with the room). The settings card counts as not playing.
 Light-puzzle bosses never heal. Under Reduce Motion the plasters just fade and the sparkle is smaller.
@@ -175,8 +183,9 @@ LABEL=after mise run contact # web monsters -> contact sheets in build/contact/ 
 **TestFlight (`dd-bol`):** needs a paid developer account, the app created in App Store Connect with bundle ID
 `dev.greyhoundforty.DungeonDots`, and an API key (App Store Connect > Users and Access > Integrations > Keys) saved as
 `~/.appstoreconnect/private_keys/AuthKey_<ASC_KEY_ID>.p8`. `mise run archive` stamps `CFBundleVersion` from
-`$BUILD_NUMBER` (default: the time), because every upload needs a higher number than the last. It is verified up to the
-exported `.ipa`; the upload step itself has not been run yet. `MARKETING_VERSION` in `project.yml` is the visible version.
+`$BUILD_NUMBER` (default: the time), because every upload needs a higher number than the last. The first upload ran on
+2026-12-09 (`dd-7jb`): `UPLOAD SUCCEEDED` (altool also prints a harmless `CDUploaderStateInfoResumeFilePath ... file doesn't exist`
+ERROR line first). Not yet confirmed: processing in App Store Connect and an install through the TestFlight app. `MARKETING_VERSION` in `project.yml` is the visible version.
 
 **Signing:** the Team ID lives in `mise.local.toml` (git-ignored, read by mise as `$DEVELOPMENT_TEAM`).
 `mise run gen` rewrites `Config/Local.xcconfig` from that value, so if the variable is missing the team
@@ -236,7 +245,7 @@ JavaScript syntax check: extract the `<script>` block and run `node --check`.
 - **The app can crash at launch in the simulator** with an `AudioUnitInitialize` RPC timeout (audio engine start-up). Relaunch.
 - **Debug launch switches:** `-dd-level N` (jump to room N), `-dd-two YES` (two players), `SIMCTL_CHILD_DD_HP=0.2` (start the
   room at 20% health, to see the damage stages), `DD_CLASSIC_ART=1` (the old flat monsters), `SIMCTL_CHILD_DD_HEAL=1.2` (with `DD_HP=0.2`: heal a tenth every 1.2 s, debug builds only), `-dd-settings YES` (open parent settings at launch, debug builds only), `DD_TEST_BOARD='{json}'` (UI tests: write that board into Documents/Rooms; a normal launch removes it again),
-  `-dd-boards-off "(heart.json,crown.json)"` (switch boards off), `DD_PLAY=1` (skip the start card and play at once, debug only), `-dd-regen YES` (turn on the idle-heal setting; unlike the debug-only ones it also works in a release build, since it is just the saved setting). Example:
+  `-dd-boards-off "(heart.json,crown.json)"` (switch boards off), `DD_PLAY=1` (skip the start card and play at once, debug only), `SIMCTL_CHILD_DD_TRICK=scramble|heal|signature` (a boss takes one forced turn 3 s into play, debug builds only; `heal` also needs `-dd-bossheal YES` and a hurt boss, e.g. `DD_HP=0.5` with `-dd-level 12`), `-dd-bossheal YES` / `-dd-regen YES` (turn on the boss-heal / idle-heal setting; unlike the debug-only ones it also works in a release build, since it is just the saved setting). Example:
   `SIMCTL_CHILD_DD_HP=0.2 xcrun simctl launch <udid> dev.greyhoundforty.DungeonDots -dd-level 12`.
 - **Reduce Motion on a simulator:** `xcrun simctl spawn <udid> defaults write com.apple.Accessibility ReduceMotionEnabled -bool true`
   (and `-bool false` to undo), then relaunch the app. `GameScene.reduceMotion` and SwiftUI's `accessibilityReduceMotion` both pick it up.
@@ -293,7 +302,7 @@ a room, the later file name wins, and switching it off hands the room to the ear
 - **Tasks live in beads (`bd`)**, prefix `dd-`. Don't keep TODO lists in markdown. `ROADMAP.md` is a
   readable snapshot with bead IDs, so check `bd` for the live state.
 - **Backlog:** run `bd ready` (it is the live list; this file doesn't name open beads, so it can't go stale). Work that
-  needs the owner has been the first TestFlight upload (`dd-7jb`) and the iPad play-test (`dd-dkv`). Push the beads database with
+  needs the owner has been the iPad play-test (`dd-dkv`); the first TestFlight upload (`dd-7jb`) is done. Push the beads database with
   `bd dolt push` when asked. "Ideas for next" at the bottom of `ROADMAP.md`
   lists what could come next; make a bead (`bd create`) before starting one.
 - **Start:** `bd prime`, then `bd ready`. Claim work with `bd update <id> --claim`, finish with `bd close <id> --reason "…"`.

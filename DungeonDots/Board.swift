@@ -244,6 +244,29 @@ final class Board {
         return remove(cells)
     }
 
+    // MARK: - Boss scramble
+
+    /// A boss re-deals the treasures: the ordinary ones trade colours around (the same colours, new places), so the board
+    /// looks shuffled. Rubble, bombs, keys and goo stay put, and so does anything in `avoiding` (a chain being dragged).
+    /// Returns the cells whose colour changed. Never leaves him stuck (`ensureMove`).
+    @discardableResult
+    func scramble(avoiding: [Cell] = []) -> [Cell] {
+        var cells: [Cell] = []
+        for c in 0..<n {
+            for r in 0..<n where grid[c][r].plain && !avoiding.contains(Cell(c: c, r: r)) { cells.append(Cell(c: c, r: r)) }
+        }
+        let before = cells.map { self[$0].type }
+        guard Set(before).count > 1 else { return [] }               // all one colour: nothing to shuffle
+        var dealt = before
+        for _ in 0..<8 {                                              // a shuffle can land on the same order: try again
+            dealt.shuffle()
+            if dealt != before { break }
+        }
+        for (cell, type) in zip(cells, dealt) { self[cell].type = type }
+        ensureMove()
+        return zip(cells, before).filter { self[$0.0].type != $0.1 }.map { $0.0 }
+    }
+
     // MARK: - Bat boss swap
 
     /// The bat boss swaps two ordinary treasures of different colours (they trade colours). Returns the two cells,
