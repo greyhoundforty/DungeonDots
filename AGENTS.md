@@ -108,7 +108,11 @@ HealthSummary.swift   Pure: the sentence VoiceOver reads for the board ("Monster
 BossTricks.swift      Pure (`dd-kwj`): what a classic boss does on its turn. `BossTricks.roll` picks between its own trick (weight 5),
                       a scramble of the board (3) and, only if `BossHealSetting` (`dd-bossheal`, default off) allows and there is
                       cap left, a heal (2); never a scramble or heal twice in a row. `Board.scramble` re-deals the ordinary treasures'
-                      colours (specials and the dragged chain stay put, `ensureMove` after).
+                      colours (specials and the dragged chain stay put, `ensureMove` after). The roll is made one move into each
+                      3-move cycle (`GameScene.rollNextTrick`) so `dd-06p`'s picture cue can warn one whole move ahead: a bubble on the
+                      boss's other shoulder (potion ⇄ gem = scramble, heart + plus = heal; none for the boss's own trick), with a soft
+                      `Synth.tell`, a wobble of the treasures or the boss breathing in just before (all skipped under Reduce Motion
+                      except the bubble). `BossTricks.tellShows` / `usable` are the pure rules; a heal that stopped being allowed is dropped.
 Recovery.swift        Pure opt-in idle healing: `Recovery` (grace, interval, step, per-room cap, `allowed`, plus `canHeal`/`bossHeal`
                       for the boss's heal on the same cap) and `RecoverySetting` (`dd-regen`,
                       default off). `GameState.recovery` holds the switch. `GameScene.update` ticks it and calls `heal` (a fresh `Recovery` per room;
@@ -254,7 +258,7 @@ JavaScript syntax check: extract the `<script>` block and run `node --check`.
 - **The app can crash at launch in the simulator** with an `AudioUnitInitialize` RPC timeout (audio engine start-up). Relaunch.
 - **Debug launch switches:** `-dd-level N` (jump to room N), `-dd-two YES` (two players), `SIMCTL_CHILD_DD_HP=0.2` (start the
   room at 20% health, to see the damage stages), `DD_CLASSIC_ART=1` (the old flat monsters), `SIMCTL_CHILD_DD_HEAL=1.2` (with `DD_HP=0.2`: heal a tenth every 1.2 s, debug builds only), `-dd-settings YES` (open parent settings at launch, debug builds only), `DD_TEST_BOARD='{json}'` (UI tests: write that board into Documents/Rooms; a normal launch removes it again),
-  `-dd-boards-off "(heart.json,crown.json)"` (switch boards off), `DD_PLAY=1` (skip the start card and play at once, debug only), `SIMCTL_CHILD_DD_TRICK=scramble|heal|signature` (a boss takes one forced turn 3 s into play, debug builds only; `heal` also needs `-dd-bossheal YES` and a hurt boss, e.g. `DD_HP=0.5` with `-dd-level 12`), `-dd-bossheal YES` / `-dd-regen YES` (turn on the boss-heal / idle-heal setting; unlike the debug-only ones it also works in a release build, since it is just the saved setting). Example:
+  `-dd-boards-off "(heart.json,crown.json)"` (switch boards off), `DD_PLAY=1` (skip the start card and play at once, debug only), `SIMCTL_CHILD_DD_TRICK=scramble|heal|signature` (a boss shows its warning cue 1 s into play and takes one forced turn at 6 s, debug builds only; `heal` also needs `-dd-bossheal YES` and a hurt boss, e.g. `DD_HP=0.5` with `-dd-level 12`), `-dd-bossheal YES` / `-dd-regen YES` (turn on the boss-heal / idle-heal setting; unlike the debug-only ones it also works in a release build, since it is just the saved setting). Example:
   `SIMCTL_CHILD_DD_HP=0.2 xcrun simctl launch <udid> dev.greyhoundforty.DungeonDots -dd-level 12`.
 - **Reduce Motion on a simulator:** `xcrun simctl spawn <udid> defaults write com.apple.Accessibility ReduceMotionEnabled -bool true`
   (and `-bool false` to undo), then relaunch the app. `GameScene.reduceMotion` and SwiftUI's `accessibilityReduceMotion` both pick it up.

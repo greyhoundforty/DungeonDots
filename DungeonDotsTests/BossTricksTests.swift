@@ -120,3 +120,36 @@ final class BossTricksTests: XCTestCase {
         XCTAssertTrue(BossHealSetting.load(defaults))
     }
 }
+
+// MARK: - The warning cue (dd-06p)
+
+final class BossTellTests: XCTestCase {
+    func testTheCueShowsOneMoveBeforeAScrambleOrHeal() {
+        // stompEvery 3: the boss acts after move 3, so the cue goes up after move 2
+        for trick in [BossTrick.scramble, .heal] {
+            XCTAssertFalse(BossTricks.tellShows(moves: 0, stompEvery: 3, next: trick))
+            XCTAssertFalse(BossTricks.tellShows(moves: 1, stompEvery: 3, next: trick))
+            XCTAssertTrue(BossTricks.tellShows(moves: 2, stompEvery: 3, next: trick), "one whole move of warning")
+            XCTAssertFalse(BossTricks.tellShows(moves: 3, stompEvery: 3, next: trick), "the scene keeps it up until the boss acts")
+            XCTAssertTrue(BossTricks.tellShows(moves: 5, stompEvery: 3, next: trick), "and again before the next turn")
+        }
+    }
+
+    func testTheBossesOwnTrickHasNoCue() {
+        for moves in 0..<12 { XCTAssertFalse(BossTricks.tellShows(moves: moves, stompEvery: 3, next: .signature)) }
+    }
+
+    func testAHealThatIsNoLongerAllowedBecomesTheBossesOwnTrick() {
+        XCTAssertEqual(BossTricks.usable(.heal, healAllowed: false), .signature)
+        XCTAssertEqual(BossTricks.usable(.heal, healAllowed: true), .heal)
+        XCTAssertEqual(BossTricks.usable(.scramble, healAllowed: false), .scramble)
+        XCTAssertEqual(BossTricks.usable(.signature, healAllowed: false), .signature)
+    }
+
+    func testTheCueArtDrawsAtEveryUsedSize() {
+        for w: CGFloat in [20, 25, 60] {
+            XCTAssertGreaterThan(Art.swapArrows(w).size().width, w)
+            XCTAssertGreaterThan(Art.plusSign(w).size().width, w)
+        }
+    }
+}

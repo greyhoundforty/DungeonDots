@@ -42,6 +42,21 @@ enum BossTricks {
     }
 }
 
+extension BossTricks {
+    /// The trick to actually do now, given the one that was rolled ahead of time. A heal that is no longer allowed (a parent
+    /// switched it off, the boss is at full health, the cap is used up) becomes the boss's own trick instead.
+    static func usable(_ trick: BossTrick, healAllowed: Bool) -> BossTrick {
+        trick == .heal && !healAllowed ? .signature : trick
+    }
+
+    /// Should the picture cue ("the boss is about to scramble / heal") be showing? It appears after the move BEFORE the boss's
+    /// turn and stays up until the boss acts, so the child always gets one whole move of warning. The boss's own trick has no
+    /// cue (the boss's look already says what it does, and it never changes), only the two surprises do.
+    static func tellShows(moves: Int, stompEvery: Int, next: BossTrick) -> Bool {
+        next != .signature && moves % stompEvery == stompEvery - 1
+    }
+}
+
 /// The parent's switch for bosses healing. Saved as `dd-bossheal`; OFF unless a parent turns it on in settings.
 enum BossHealSetting {
     static let key = "dd-bossheal"

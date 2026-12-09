@@ -196,7 +196,7 @@ final class PlaythroughTests: XCTestCase {
         for room in [3, 7, 12, 20] {
             for _ in 0..<20 {
                 let (b, colors) = newBoard(room: room)
-                for _ in 0..<Int.random(in: 0..<10) { if let chain = randomChain(b) { b.clear(chain) } }
+                for _ in 0..<Int.random(in: 0..<10) { if let chain = randomChain(b) { _ = b.clear(chain) } }
                 if room % GameRules.bossEvery == 0 { b.addRubble(count: 3); b.addGoo(count: 2); b.ghostify(count: 2) }
                 let copy = Board(n: n, colors: colors, maxRocks: GameRules.maxRocks)
                 XCTAssertTrue(copy.restore(b.snapshotTiles()))

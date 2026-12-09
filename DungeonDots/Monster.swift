@@ -974,6 +974,12 @@ final class MonsterNode: SKNode {
 
     /// A little shower of gold stars floating up from the monster: the "all better" sparkle that goes with a heal.
     /// Fewer stars and no climbing under Reduce Motion.
+    /// The boss breathes in a little before it does something (the warning before a heal). Skipped under Reduce Motion.
+    func inhale() {
+        guard !GameScene.reduceMotion else { return }
+        introNode.run(.sequence([.scale(to: 1.07, duration: 0.3), .scale(to: 1, duration: 0.3)]), withKey: "inhale")
+    }
+
     func healSparkle() {
         let S = Self.S
         let calm = GameScene.reduceMotion
