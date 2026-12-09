@@ -148,13 +148,11 @@ struct FlowPuzzle {
     /// The grid is always 6x6 so it fits the same slab and layout as the dot board.
     static let gridSize = 6
 
-    /// How many pairs of lights, growing gently with the room (rooms 8, 16, 24...).
+    /// How many pairs of lights (rooms 8, 16, 24...). 3 pairs can't be made hard enough (nearly any 3-pair board can be
+    /// beaten by drawing the shortest routes in the right order), so the first light boss already has 4. 5 is the cap:
+    /// one per treasure colour. After that the boards just get tighter (`tier(forRoom:)`).
     static func pairCount(forRoom room: Int) -> Int {
-        switch room {
-        case ..<9: return 3
-        case ..<17: return 4
-        default: return 5
-        }
+        room < 9 ? 4 : 5
     }
 
     // MARK: - Solver
@@ -195,45 +193,131 @@ struct FlowPuzzle {
         return routeFrom(pair: 0) ? result : nil
     }
 
+    // MARK: - Difficulty
+
+    /// How hard a generated board must be. Harder tiers fill more of the grid (so there is less empty space to
+    /// wander round and the routes have to snake past each other) and refuse any board a "just draw the shortest
+    /// route for each colour" player could beat. `easy` is the original loose behaviour.
+    struct Tier: Equatable {
+        /// Fraction of the grid the hidden solution must cover (0...1).
+        let coverage: Double
+        /// Reject boards where drawing each colour's shortest route, in some order, already solves it.
+        let rejectNaive: Bool
+
+        static let easy = Tier(coverage: 0, rejectNaive: false)
+    }
+
+    /// Difficulty by room: the first light boss (room 8) is already a step up from the old puzzle, and each later one
+    /// fills more of the board. Pair count is capped at 5 (one per treasure colour), so coverage does the rest.
+    static func tier(forRoom room: Int) -> Tier {
+        switch room {
+        case ..<9: return Tier(coverage: 0.62, rejectNaive: true)
+        case ..<17: return Tier(coverage: 0.78, rejectNaive: true)
+        default: return Tier(coverage: 0.90, rejectNaive: true)
+        }
+    }
+
+    /// How much of the grid the hidden solution covers (0...1): a quick measure of how tight the board is.
+    var coverage: Double {
+        Double(Set(solution.joined()).count) / Double(n * n)
+    }
+
+    /// Could a player win just by laying each colour's shortest route, one colour after another, in some order?
+    /// If so the board has no real puzzle in it. (Tries every order; at most 5 pairs, so at most 120.)
+    static func isNaivelySolvable(n: Int, pairs: [FlowPair]) -> Bool {
+        let lights = Set(pairs.flatMap { [$0.a, $0.b] })
+
+        func attempt(_ remaining: [Int], used: Set<Cell>) -> Bool {
+            if remaining.isEmpty { return true }
+            for k in remaining {
+                let p = pairs[k]
+                // other colours' lights and everything already laid are walls; this pair's own lights are fine
+                let blocked = used.union(lights.subtracting([p.a, p.b]))
+                guard let route = shortestRoute(n: n, from: p.a, to: p.b, blocked: blocked) else { continue }
+                if attempt(remaining.filter { $0 != k }, used: used.union(route)) { return true }
+            }
+            return false
+        }
+        return attempt(Array(pairs.indices), used: [])
+    }
+
+    /// Breadth-first shortest route between two cells that never steps on `blocked`.
+    private static func shortestRoute(n: Int, from start: Cell, to goal: Cell, blocked: Set<Cell>) -> [Cell]? {
+        var came: [Cell: Cell] = [:]
+        var queue = [start], head = 0
+        var seen: Set<Cell> = [start]
+        while head < queue.count {
+            let cur = queue[head]; head += 1
+            if cur == goal {
+                var route = [cur]
+                while let prev = came[route[0]] { route.insert(prev, at: 0) }
+                return route
+            }
+            for (dc, dr) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                let nb = Cell(c: cur.c + dc, r: cur.r + dr)
+                guard nb.c >= 0, nb.c < n, nb.r >= 0, nb.r < n, !seen.contains(nb), !blocked.contains(nb) else { continue }
+                seen.insert(nb); came[nb] = cur; queue.append(nb)
+            }
+        }
+        return nil
+    }
+
     // MARK: - Generator
 
     /// Make a puzzle that is solvable BY CONSTRUCTION: lay random non-touching walks first, then
-    /// put a light on each end. (The walks are the stored `solution`.) If random tries somehow all
-    /// fail, fall back to straight rows, which are always solvable.
-    static func generate<G: RandomNumberGenerator>(n: Int, pairs k: Int, using rng: inout G) -> FlowPuzzle {
+    /// put a light on each end. (The walks are the stored `solution`.) A tougher `tier` makes the walks long enough
+    /// to fill the grid and throws away boards that are too easy; if every try fails, it falls back to straight
+    /// rows, which are always solvable.
+    static func generate<G: RandomNumberGenerator>(n: Int, pairs k: Int, tier: Tier = .easy, using rng: inout G) -> FlowPuzzle {
         precondition(k >= 1 && k <= min(5, n), "need 1...min(5, n) pairs")
         let colours = Array(0..<5).shuffled(using: &rng)
-        for _ in 0..<300 {
+        // each walk should be about this long for the whole solution to reach the wanted coverage
+        let target = Int((tier.coverage * Double(n * n)).rounded(.up))
+        let perWalk = max(3, target / k)
+        // Rejecting too-easy boards can be slow on small boards, so only insist on it for the first tries; after that
+        // a tight board that a clever greedy player could beat is still much better than falling back to plain rows.
+        for attempt in 0..<1500 {
             var taken = Set<Cell>()
             var routes: [[Cell]] = []
             for _ in 0..<k {
-                guard let route = randomWalk(n: n, taken: taken, using: &rng) else { break }
+                let range = tier.coverage > 0 ? perWalk...(perWalk + 3) : 3...(n + 2)
+                guard let route = randomWalk(n: n, length: range, tightWalks: tier.coverage > 0, taken: taken, using: &rng) else { break }
                 routes.append(route)
                 taken.formUnion(route)
             }
-            if routes.count == k {
-                let made = zip(colours, routes).map { FlowPair(color: $0, a: $1[0], b: $1[$1.count - 1]) }
-                return FlowPuzzle(n: n, pairs: made, solution: routes)
-            }
+            guard routes.count == k, Double(taken.count) >= tier.coverage * Double(n * n) else { continue }
+            let made = zip(colours, routes).map { FlowPair(color: $0, a: $1[0], b: $1[$1.count - 1]) }
+            if tier.rejectNaive, attempt < 250, isNaivelySolvable(n: n, pairs: made) { continue }
+            return FlowPuzzle(n: n, pairs: made, solution: routes)
         }
         let rows = (0..<k).map { r in (0..<n).map { Cell(c: $0, r: r) } }
         let made = zip(colours, rows).map { FlowPair(color: $0, a: $1[0], b: $1[n - 1]) }
         return FlowPuzzle(n: n, pairs: made, solution: rows)
     }
 
-    /// One random self-avoiding walk of 3...(n+2) cells over free cells whose two ends are not
-    /// next to each other (otherwise the puzzle would be a single tap).
-    private static func randomWalk<G: RandomNumberGenerator>(n: Int, taken: Set<Cell>, using rng: inout G) -> [Cell]? {
+    /// One random self-avoiding walk, `length` cells long (it may stop short if it boxes itself in), over free cells
+    /// whose two ends are not next to each other (otherwise the puzzle would be a single tap).
+    private static func randomWalk<G: RandomNumberGenerator>(n: Int, length: ClosedRange<Int>, tightWalks: Bool, taken: Set<Cell>, using rng: inout G) -> [Cell]? {
         let free = (0..<n).flatMap { c in (0..<n).map { Cell(c: c, r: $0) } }.filter { !taken.contains($0) }
         guard let start = free.randomElement(using: &rng) else { return nil }
-        let want = Int.random(in: 3...(n + 2), using: &rng)
+        let want = Int.random(in: length, using: &rng)
         var route = [start]
         while route.count < want {
             let cur = route[route.count - 1]
             let options = [(1, 0), (-1, 0), (0, 1), (0, -1)]
                 .map { Cell(c: cur.c + $0.0, r: cur.r + $0.1) }
                 .filter { $0.c >= 0 && $0.c < n && $0.r >= 0 && $0.r < n && !taken.contains($0) && !route.contains($0) }
-            guard let next = options.randomElement(using: &rng) else { break }
+            // Mostly hug the walls and fill corners (step to the neighbour with the fewest free cells beyond it), so a
+            // walk doesn't box itself in and strand empty cells; a dash of randomness keeps the routes from all looking alike.
+            func freeBeyond(_ cell: Cell) -> Int {
+                [(1, 0), (-1, 0), (0, 1), (0, -1)].filter {
+                    let nb = Cell(c: cell.c + $0.0, r: cell.r + $0.1)
+                    return nb.c >= 0 && nb.c < n && nb.r >= 0 && nb.r < n && !taken.contains(nb) && !route.contains(nb)
+                }.count
+            }
+            let tight = tightWalks && Double.random(in: 0..<1, using: &rng) < 0.75
+            let pick = tight ? options.min { freeBeyond($0) < freeBeyond($1) } : options.randomElement(using: &rng)
+            guard let next = pick else { break }
             route.append(next)
         }
         guard route.count >= 3 else { return nil }

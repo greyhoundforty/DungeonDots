@@ -137,7 +137,7 @@ final class FlowPuzzleTests: XCTestCase {
     }
 
     func testPairsGrowWithTheRoom() {
-        XCTAssertEqual([8, 16, 24, 32].map { FlowPuzzle.pairCount(forRoom: $0) }, [3, 4, 5, 5])
+        XCTAssertEqual([8, 16, 24, 32].map { FlowPuzzle.pairCount(forRoom: $0) }, [4, 5, 5, 5])
     }
 
     func testBossesAlternate() {
@@ -205,5 +205,65 @@ final class FlowPuzzleTests: XCTestCase {
                 if seed < 25 { XCTAssertNotNil(FlowPuzzle.solve(n: n, pairs: p.pairs), "solver agrees (n=\(n) k=\(k) seed=\(seed))") }
             }
         }
+    }
+
+    // MARK: - Harder boards (dd-9m1)
+
+    func testTiersGetTighterWithTheRoom() {
+        let cover = [8, 16, 24].map { FlowPuzzle.tier(forRoom: $0).coverage }
+        XCTAssertEqual(cover, cover.sorted())
+        XCTAssertGreaterThan(cover[0], 0.5, "even the first light boss fills over half the board")
+        XCTAssertLessThan(cover[2], 1, "never demands a perfect fill, so generation stays quick")
+    }
+
+    func testNaiveCheckSpotsAnEasyBoard() {
+        // two straight rows: shortest routes never collide, so it is trivially beaten
+        let easy = [FlowPair(color: 0, a: Cell(c: 0, r: 0), b: Cell(c: 3, r: 0)),
+                    FlowPair(color: 1, a: Cell(c: 0, r: 2), b: Cell(c: 3, r: 2))]
+        XCTAssertTrue(FlowPuzzle.isNaivelySolvable(n: 4, pairs: easy))
+        // a light on the only straight way through: A's straight route is blocked, B's lights are walls
+        let walled = [FlowPair(color: 0, a: Cell(c: 0, r: 1), b: Cell(c: 2, r: 1)),
+                      FlowPair(color: 1, a: Cell(c: 1, r: 0), b: Cell(c: 1, r: 2))]
+        XCTAssertNil(FlowPuzzle.solve(n: 3, pairs: walled), "a plus shape is genuinely unsolvable on a 3x3")
+        XCTAssertFalse(FlowPuzzle.isNaivelySolvable(n: 3, pairs: walled), "and the naive check agrees nothing works")
+    }
+
+    func testHarderTiersAreSolvableAndTight() {
+        for room in [8, 16, 24] {
+            let tier = FlowPuzzle.tier(forRoom: room)
+            let k = FlowPuzzle.pairCount(forRoom: room)
+            for seed in 0..<60 {
+                var rng = SplitMix64(seed: UInt64(seed))
+                let p = FlowPuzzle.generate(n: FlowPuzzle.gridSize, pairs: k, tier: tier, using: &rng)
+                XCTAssertGreaterThanOrEqual(p.coverage, tier.coverage, "room \(room) seed \(seed): no fall back to loose rows")
+                // still solvable: the stored solution plays through the real rules
+                var play = p
+                for (i, route) in p.solution.enumerated() {
+                    play.begin(at: route[0])
+                    for cell in route.dropFirst() { play.extend(i, to: cell) }
+                }
+                XCTAssertTrue(play.isSolved)
+                if seed < 10 { XCTAssertNotNil(FlowPuzzle.solve(n: p.n, pairs: p.pairs)) }
+            }
+        }
+    }
+
+    func testHarderTiersAreHarderThanTheOldGenerator() {
+        // The old loose boards were (nearly) all beatable by drawing each shortest route in some order, and covered
+        // under 60% of the grid with 4 pairs. The tougher tiers should beat that on both counts.
+        func stats(_ tier: FlowPuzzle.Tier, pairs k: Int) -> (naive: Int, coverage: Double) {
+            var naive = 0, cover = 0.0
+            for seed in 0..<80 {
+                var rng = SplitMix64(seed: UInt64(seed))
+                let p = FlowPuzzle.generate(n: 6, pairs: k, tier: tier, using: &rng)
+                if FlowPuzzle.isNaivelySolvable(n: p.n, pairs: p.pairs) { naive += 1 }
+                cover += p.coverage
+            }
+            return (naive, cover / 80)
+        }
+        let old = stats(.easy, pairs: 4)
+        let new = stats(FlowPuzzle.tier(forRoom: 16), pairs: 4)
+        XCTAssertLessThan(new.naive, old.naive, "fewer boards a greedy player can just draw")
+        XCTAssertGreaterThan(new.coverage, old.coverage + 0.15, "and a much tighter fill")
     }
 }

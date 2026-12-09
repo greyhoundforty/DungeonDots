@@ -70,7 +70,7 @@ World.swift           Pure world rule: `World.forRoom(room, bossEvery:)` picks t
                       cycles dungeon → moss cave → ice crypt → lava forge); colours are `WorldTheme` in Art.swift
 Stickers.swift        Pure sticker-collection rules (StickerBook); StickerBookView.swift draws the book
 MapView.swift         SwiftUI dungeon map shown after a room is cleared (replaces the old Next room card)
-FlowPuzzle.swift      Pure rules of the "power the light" boss puzzle (paths, cut/shrink, hint, solver, generator)
+FlowPuzzle.swift      Pure rules of the "power the light" boss puzzle (paths, cut/shrink, hint, solver, generator, difficulty tiers)
 LightLayer.swift      SKNode that draws that puzzle (gems, glowing paths, hint trail) and turns touches into moves
 LightHint.swift       The start-card picture before a light boss: pure `LightHintPlan` (route + timing, unit tested) and
                       `LightHintView` (SwiftUI: a finger drags a line between two gems; static under Reduce Motion)
@@ -118,13 +118,17 @@ animates falling dots (`Dot.y` → row), the health hearts, the hint and the mon
 its own gentle attack every `stompEvery` moves (`MonsterSpec.attack`: goo, swap two treasures, rubble, hide two
 treasures for one move); the light-puzzle bosses (rooms 8, 16...) are Cyclops and Dragon Pup (`MonsterSpec.bossIndex`,
 `FlowPuzzle.isLightBoss`). `startLevel()` then hides the dot board and shows
-`lightLayer`, a 6x6 puzzle with 3 pairs (room 8), 4 (rooms 9-16) or 5 (later). You drag from a light to its twin.
+`lightLayer`, a 6x6 puzzle with 4 pairs (room 8) or 5 (later; 5 is one per treasure colour). You drag from a light to its twin.
 Rules (all in `FlowPuzzle`): paths never overlap; dragging onto another colour's path cuts it back, never an error;
 going back over your trail shortens it; tapping a light clears its path; lifting a finger keeps what's drawn.
 Each pair that first connects fires one beam (`fireBeam` -> `bonk(share, beam:)`), an equal share of `maxHp`
 (`FlowPuzzle.split`, last pair takes the remainder), paid once per colour so redrawing never hurts or heals. The room
 still ends through `win()`. Idle 5 s: the next pair's lights hop and a dotted route shows. Boards are solvable by
 construction (random non-touching walks, ends become the lights); `FlowPuzzle.solve` double-checks in tests.
+Difficulty (`dd-9m1`): `FlowPuzzle.tier(forRoom:)` sets how much of the grid the hidden solution must fill (62% at room 8, 78% to
+room 16, 90% after) and asks the generator to prefer boards that "draw each shortest route in turn" can't beat
+(`isNaivelySolvable`; only for the first 250 tries, then it settles for a tight board, so generation stays about 20 ms). The old loose
+generator filled 44-70% and every board was beatable that way.
 The start card for these rooms (`CardView`, `LightHintPlan.applies`) shows `LightHintView` and light-puzzle wording instead of
 the dot-board text.
 To see one: launch with `-dd-level 8` (e.g. `xcrun simctl launch <udid> dev.greyhoundforty.DungeonDots -dd-level 8`).
