@@ -85,7 +85,8 @@ BoardSwitches.swift   Pure: which of Dad's boards a parent switched off (`dd-boa
                       `RoomLayout.preview` (the board as picture cells). `BoardPickerRow` in settings draws them.
 RoomLayout.swift      Pure format for Dad's hand-designed boards (JSON rows of `0-4 R B K`); `RoomLayouts.entries` lists them with file
                       names and `RoomLayouts.load(disabled:)` reads `Documents/Rooms/*.json`
-Board.swift           Pure rules, no SpriteKit: Tile grid, findPair, ensureMove, clear + gravity, rubble
+Board.swift           Pure rules, no SpriteKit: Tile grid, findPair, ensureMove, clear + gravity, rubble. `Board.scatter(forRoom:)`
+                      (`dd-rks`) breaks up same-colour neighbours on the *starting* fill from room 6 (rooms 1-5 stay plain random)
 GameScene.swift       SKScene: layout (portrait / iPad landscape), touches → chain, clearing,
                       gravity, flyers → bonk(), hearts, boss stomp, effects
 Entrance.swift        Pure timing of a monster's arrival (`EntrancePlan`); `MonsterNode.enter` animates it
