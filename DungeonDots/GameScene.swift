@@ -352,7 +352,7 @@ final class GameScene: SKScene {
             // Every second boss is beaten with the light puzzle instead: one beam per connected pair
             let pairs = FlowPuzzle.pairCount(forRoom: room)
             var rng = SystemRandomNumberGenerator()
-            lightLayer.configure(FlowPuzzle.generate(n: FlowPuzzle.gridSize, pairs: pairs, using: &rng))
+            lightLayer.configure(FlowPuzzle.generate(n: FlowPuzzle.gridSize, pairs: pairs, tier: FlowPuzzle.tier(forRoom: room), using: &rng))
             bolts = FlowPuzzle.split(maxHp, into: pairs)
         } else {
             lightLayer.configure(FlowPuzzle(n: FlowPuzzle.gridSize, pairs: [], solution: []))
