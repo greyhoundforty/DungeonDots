@@ -111,6 +111,11 @@ final class Synth {
 
     /// Start the looping tune (safe to call more than once). The score is rendered off the main thread.
     func startMusic() {
+        #if targetEnvironment(simulator)
+        // The Simulator plays through the Mac's speakers, and the same tune on a loop gets old during testing, so it stays
+        // silent there. Sound effects still play. Launch with `SIMCTL_CHILD_DD_MUSIC=1` to hear the tune on a simulator.
+        guard ProcessInfo.processInfo.environment["DD_MUSIC"] != nil else { return }
+        #endif
         guard !musicStarted else { return }
         musicStarted = true
         DispatchQueue.global(qos: .utility).async { [weak self] in
