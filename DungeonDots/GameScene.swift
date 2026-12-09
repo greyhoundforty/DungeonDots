@@ -90,15 +90,15 @@ final class GameScene: SKScene {
     let state: GameState
 
     // Rules you might want to tweak
-    static let boardSize = 6     // board is N x N (static so SwiftUI settings can draw board previews)
+    static let boardSize = GameRules.boardSize     // board is N x N (static so SwiftUI settings can draw board previews)
     let N = GameScene.boardSize
-    static let bossEvery = 4     // every 4th room is a boss (static so the settings board list can spot light-boss rooms)
+    static let bossEvery = GameRules.bossEvery     // every 4th room is a boss (static so the settings board list can spot light-boss rooms)
     let bossEvery = GameScene.bossEvery
-    let stompEvery = 3           // a boss stomps after every 3rd move
-    let maxRocks = 8             // never more rubble than this
-    let keyChance = 0.03         // chance each new treasure is a key (one at a time); drop it to the bottom row for a bonus chest
-    let maxGoo = 4               // never more goo-covered treasures than this (the slime boss's attack)
-    let bombChain = 6            // a chain this long leaves a bomb behind (tap it: clears the 3x3 around it)
+    let stompEvery = GameRules.stompEvery           // a boss stomps after every 3rd move
+    let maxRocks = GameRules.maxRocks             // never more rubble than this
+    let keyChance = GameRules.keyChance         // chance each new treasure is a key (one at a time); drop it to the bottom row for a bonus chest
+    let maxGoo = GameRules.maxGoo               // never more goo-covered treasures than this (the slime boss's attack)
+    let bombChain = GameRules.bombChain            // a chain this long leaves a bomb behind (tap it: clears the 3x3 around it)
     let hintDelay: TimeInterval = 5
 
     // Layers, back to front. `world` holds them all so screen shake moves everything.
@@ -355,7 +355,7 @@ final class GameScene: SKScene {
         colors = room == 1 ? 3 : (room < 4 ? 4 : 5)     // room 1 is extra easy: only 3 treasure types
         spec = MonsterSpec.forRoom(room, bossEvery: bossEvery)
         if spec.boss { spec.weak = Int.random(in: 0..<colors) }   // the treasure this boss hates
-        maxHp = Int((Double(12 + room * 6) * (spec.boss ? 1.5 : 1)).rounded())
+        maxHp = GameRules.maxHp(forRoom: room, boss: spec.boss)
         hp = maxHp
         recovery = Recovery(maxHp: maxHp)          // a fresh room starts with nothing healed yet
         lastTrick = nil
