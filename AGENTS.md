@@ -37,7 +37,8 @@ To un-freeze, make a bead for the specific port.
 2. **No reading needed to play.** Show information with pictures: hearts for health, plasters for
    damage, a speech bubble with an item and "x3" for a boss's weakness. Text on cards is for the
    parent reading aloud.
-3. **Never stuck.** `ensureMove()` must run after every board change, so a match always exists. A hint hops two matching dots after 5 idle seconds.
+3. **Never stuck.** `ensureMove()` must run after every board change, so a match always exists (even for a hand-made board that is mostly
+   rubble: it frees a pair rather than loop forever). `PlaythroughTests` plays rooms 1-40 to a win and checks this after every move. A hint hops two matching dots after 5 idle seconds.
 4. **Big, forgiving touch.** Cells are large, starting a chain accepts a touch anywhere in the cell,
    and extending it requires the finger near the dot's middle (`cellAt(strict:)`), so diagonal swipes don't misfire.
 5. **Juice on everything.** Every action gets a sound plus a visual (and a haptic on iPhone). Keep the reactions happy, never scary.
@@ -88,6 +89,8 @@ BoardSwitches.swift   Pure: which of Dad's boards a parent switched off (`dd-boa
                       `RoomLayout.preview` (the board as picture cells). `BoardPickerRow` in settings draws them.
 RoomLayout.swift      Pure format for Dad's hand-designed boards (JSON rows of `0-4 R B K`); `RoomLayouts.entries` lists them with file
                       names and `RoomLayouts.load(disabled:)` reads `Documents/Rooms/*.json`
+GameRules.swift       Pure: the tunable numbers (board size, `bossEvery`, `stompEvery`, caps, `keyChance`, `bombChain`, `maxHp(forRoom:boss:)`); `GameScene`
+                      and the play-through tests read the same values.
 Board.swift           Pure rules, no SpriteKit: Tile grid, findPair, ensureMove, clear + gravity, rubble. `Board.scatter(forRoom:)`
                       (`dd-rks`) breaks up same-colour neighbours on the *starting* fill from room 6 (rooms 1-5 stay plain random)
 GameScene.swift       SKScene: layout (portrait / iPad landscape), touches → chain, clearing,
@@ -206,6 +209,12 @@ frames are in every failure message and are attached to the test report as `*-fr
 The scrolling fallback of the settings card is not covered (no screen is short enough to reach it; the tight layout wins first).
 **Orientation:** iPhones are portrait-only (`UISupportedInterfaceOrientations`); only iPads turn sideways, and iPad mini landscape is
 only 744 pt tall, which is why the settings card has a tighter layout and a scrolling fallback.
+
+**Play-through soak test** (`PlaythroughTests`, `dd-zdz`, part of `mise run test`, about 12 s): a random simulated player plays every dot-board room 1-40
+(bosses with their goo / swap / rubble / hide / scramble turns, bombs, squares, keys) 12 times each, checking after every move that a match exists, the
+caps hold and the room is won; replays light-boss solutions; plays Dad's boards; and loads odd hand-made layouts under a 5 s timeout. A failure prints the
+board as text (`0-4`, `R` rubble, `G` goo, `B` bomb, `K` key). It uses system randomness, so it can't be replayed by seed. Not covered: the real touch
+handling, the scene's animation timing and the idle-heal / boss-heal (opt-in) paths.
 
 `mise run test` runs everything in `DungeonDotsTests/` (over 100 tests) against the pure rules: `Board`, stickers, music,
 turn order, room save and layouts, entrance timing, monster styles and so on. Every new pure rule gets a test file there.

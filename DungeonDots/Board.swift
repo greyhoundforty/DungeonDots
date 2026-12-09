@@ -135,11 +135,32 @@ final class Board {
     @discardableResult
     func ensureMove() -> Bool {
         var changed = false
+        // Re-colouring can never help if no two ordinary treasures even touch (a board that is mostly rubble, say a
+        // chequerboard of it from a hand-made layout): the loop below would spin forever. Free one pair first.
+        if !hasRoomForAPair { freeAPair(); changed = true }
         while findPair() == nil {
             for tile in grid.joined() where tile.plain { tile.type = Int.random(in: 0..<colors) }
             changed = true
         }
         return changed
+    }
+
+    /// Are there two neighbouring cells that are both ordinary treasures? (If not, no colouring can make a move.)
+    private var hasRoomForAPair: Bool {
+        for c in 0..<n {
+            for r in 0..<n where grid[c][r].plain {
+                if c < n - 1, grid[c + 1][r].plain { return true }
+                if r < n - 1, grid[c][r + 1].plain { return true }
+            }
+        }
+        return false
+    }
+
+    /// Turn two neighbouring cells back into ordinary treasures (rubble crumbles, a bomb, key or goo is wiped off).
+    /// Only reached from a hand-made layout; with the usual caps on rubble, goo, bombs and keys a pair always fits.
+    private func freeAPair() {
+        let c = Int.random(in: 0..<(n - 1)), r = Int.random(in: 0..<n)
+        for t in [grid[c][r], grid[c + 1][r]] { t.rock = false; t.bomb = false; t.key = false; t.goo = false }
     }
 
     // MARK: - Clearing

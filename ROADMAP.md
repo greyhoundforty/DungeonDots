@@ -103,6 +103,10 @@ Off by default and switched on by a parent, because it bends design rule 1 (no t
   idle recovery's quarter-of-the-room cap. Rule 1 in `AGENTS.md` now names both opt-in exceptions. Checked on the iPad mini simulator with the debug switch
   `DD_TRICK`: the heal (hearts and face recover) and a scramble (full valid board); UI layout tests pass with the extra settings row. Not checked: a scramble
   caught mid-drag on a device, the real iPad, a long boss fight with every trick in turn.
+- [x] **Play-through soak test** (`dd-zdz`): `PlaythroughTests` plays every dot-board room 1-40 to a win with a random player (all boss tricks included), checks
+  "never stuck" after every move, replays light-boss solutions, plays Dad's boards and loads odd layouts. Found and fixed a real hang: a hand-made layout with no two
+  touching treasures (a chequerboard of rubble) sent `ensureMove` into an endless loop; it now frees a pair. Both a missing guard and a missing post-refill
+  `ensureMove` were confirmed to make the tests fail. `GameRules.swift` now holds the shared numbers. Not done: a UI-level version through the real touch handling.
 
 ## Layout and UI tests
 
