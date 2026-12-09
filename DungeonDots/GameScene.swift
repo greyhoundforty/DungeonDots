@@ -361,7 +361,8 @@ final class GameScene: SKScene {
         fxLayer.removeAllChildren()
         dotLayer.removeAllChildren()
         dots = [:]
-        board = Board(n: N, colors: colors, maxRocks: maxRocks, maxGoo: maxGoo, keyChance: keyChance)
+        board = Board(n: N, colors: colors, maxRocks: maxRocks, maxGoo: maxGoo, keyChance: keyChance,
+                      scatter: Board.scatter(forRoom: room))   // later rooms open with fewer easy pairs (dd-rks)
         var resumed = false
         if resume, !lightMode, let saved = RoomSave.read(),
            saved.isValid(level: room, n: N, colors: colors, maxHp: maxHp), board.restore(saved.tiles) {

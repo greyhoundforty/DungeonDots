@@ -57,7 +57,15 @@ final class Board {
     private(set) var grid: [[Tile]] = []
     private var nextID = 0
 
-    init(n: Int, colors: Int, maxRocks: Int, maxBombs: Int = 3, maxGoo: Int = 4, keyChance: Double = 0) {
+    /// How hard to break up same-colour neighbours on a room's *starting* board (0 = plain random, 1 = never touching if
+    /// it can be helped). Rooms 1-5 stay at 0 so the first rooms are easy; later rooms ramp up so the opening board has
+    /// fewer easy pairs and the child has to look for the matches. Capped below 1 so there are still some to find.
+    static func scatter(forRoom room: Int) -> Double {
+        guard room > 5 else { return 0 }
+        return min(0.75, 0.45 + 0.06 * Double(room - 6))   // room 6: 0.45 ... room 11 and later: 0.75
+    }
+
+    init(n: Int, colors: Int, maxRocks: Int, maxBombs: Int = 3, maxGoo: Int = 4, keyChance: Double = 0, scatter: Double = 0) {
         self.n = n
         self.colors = colors
         self.maxRocks = maxRocks
@@ -65,7 +73,30 @@ final class Board {
         self.maxGoo = maxGoo
         self.keyChance = keyChance
         grid = (0..<n).map { _ in (0..<n).map { _ in makeTile() } }
+        if scatter > 0 { spreadOut(chance: scatter) }
+        if findPair() == nil { plantPair() }   // spreading can leave no pair at all: add one gently, not a full re-roll
         ensureMove()
+    }
+
+    /// Walk the board left-to-right, top-to-bottom. Where a treasure matches the one to its left or above it, re-colour it
+    /// (with probability `chance`) to something that matches neither. Only looks at neighbours already placed, so it
+    /// is one pass, and with 3+ colours there is always a colour left to pick.
+    private func spreadOut(chance: Double) {
+        for c in 0..<n {
+            for r in 0..<n {
+                let tile = grid[c][r]
+                let left = c > 0 ? grid[c - 1][r].type : -1
+                let up = r > 0 ? grid[c][r - 1].type : -1
+                guard tile.type == left || tile.type == up, Double.random(in: 0..<1) < chance else { continue }
+                tile.type = (0..<colors).filter { $0 != left && $0 != up }.randomElement() ?? tile.type
+            }
+        }
+    }
+
+    /// Give a board with no matching neighbours exactly one pair: copy one treasure's colour onto its right-hand neighbour.
+    private func plantPair() {
+        let c = Int.random(in: 0..<(n - 1)), r = Int.random(in: 0..<n)
+        grid[c + 1][r].type = grid[c][r].type
     }
 
     private func makeTile() -> Tile {

@@ -86,6 +86,10 @@ Off by default and switched on by a parent, because it bends design rule 1 (no t
   cap holds across relaunches; the settings card counts as not playing. Checked on the iPad mini 26.2 simulator with `DD_PLAY=1`: on, the
   monster starts healing about 20 s in, hearts refill and stars/tears go, and it stops at the cap; off, nothing changes. Not checked: touching
   the screen mid-wait on a real device, closing and resuming after a heal, two-player mode, the real iPad.
+- [x] **Less grouped starting boards from room 6** (`dd-rks`): `Board.scatter(forRoom:)` (0 up to room 5, then 0.45 rising to 0.75) makes the
+  opening fill re-colour treasures that match the one to their left or above; if that leaves no pair, one is planted. Refills are still
+  plain random. Tested by averaging neighbouring pairs over 300 boards (room 12 under 60% of room 5) and a 500-board always-has-a-move check.
+  Looked at rooms 3 and 10 on the iPad mini 26.1 simulator. Not checked: how it *feels* on the real iPad (`dd-dkv`).
 
 ## Layout and UI tests
 
