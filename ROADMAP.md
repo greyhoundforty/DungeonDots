@@ -94,6 +94,10 @@ Off by default and switched on by a parent, because it bends design rule 1 (no t
   outfit (`MonsterGear`: helmet+shield, scarf+sword, helmet+cape+scarf, then round again; bosses skip the helmet). Cosmetic only. Checked all six
   monsters plus bosses in cel, and three of them in pixel and voxel, on the iPad mini 26.1 simulator. Not checked: the real iPad, iPhone,
   and the white hit-flash (it covers the body, not the gear). Ideas: colour variants per lap, gear in the sticker book.
+- [x] **Harder flow-laser bosses** (`dd-9m1`): `FlowPuzzle.tier(forRoom:)` fills 62% / 78% / 90% of the grid by boss (was 44-70%), the first light boss
+  now has 4 pairs (was 3), and the generator prefers boards a shortest-route-in-turn player can't beat (`isNaivelySolvable`). Still solvable by construction;
+  tests cover coverage, solvability and "harder than the old generator". Looked at rooms 8 and 16 on the iPad mini 26.1 simulator. Not checked: real-iPad feel
+  (`dd-dkv`), and a play-through to a win on the new boards. Honest limit: about half of room 8 and 16 boards can still be beaten by the naive method.
 
 ## Layout and UI tests
 
