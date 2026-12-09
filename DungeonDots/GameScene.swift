@@ -146,6 +146,11 @@ final class GameScene: SKScene {
     private var idle: TimeInterval = 0
     /// What the boss did on its last turn (so a scramble or heal never happens twice in a row). Reset for every room.
     private var lastTrick: BossTrick?
+    /// What the boss will do on its NEXT turn, rolled ahead of time so the picture cue can warn about it (see `BossTricks.tellShows`).
+    private var nextTrick: BossTrick = .signature
+    /// The warning bubble over the boss's other shoulder (opposite the weakness bubble), and which trick it shows.
+    private var tell: SKNode?
+    private var tellKind: BossTrick?
     /// Debug only: `DD_TRICK=scramble|heal|signature` forces the boss's roll, to see each trick on a simulator.
     private let forcedTrick: Double? = {
         #if DEBUG
@@ -221,8 +226,13 @@ final class GameScene: SKScene {
         // simulator), so things that only happen while playing, like the idle recovery, can be watched.
         if ProcessInfo.processInfo.environment["DD_PLAY"] != nil { startLevel(resume: true) }
         #if DEBUG
-        // With DD_TRICK set, a boss takes one forced turn 3 s into play, so each trick can be seen without making 3 moves first
-        if forcedTrick != nil { run(.sequence([.wait(forDuration: 3), .run { [weak self] in self?.stomp() }])) }
+        // With DD_TRICK set, a boss shows its warning cue 1 s into play and takes one forced turn at 6 s, so each trick can be seen without making 3 moves first
+        if forcedTrick != nil {
+            run(.sequence([.wait(forDuration: 1), .run { [weak self] in
+                guard let self, self.spec.boss, !self.lightMode else { return }
+                self.showTell(self.nextTrick)                   // the warning cue 1 s in...
+            }, .wait(forDuration: 5), .run { [weak self] in self?.stomp() }]))   // ...and the trick itself at 6 s
+        }
         #endif
         #endif
     }
@@ -314,6 +324,7 @@ final class GameScene: SKScene {
         chest?.position = CGPoint(x: mx, y: my - ms * 0.2)
         chest?.setScale(ms * 0.9 / MonsterArt.S)
         positionBubble()
+        positionTell()
 
         for d in dots.values { d.sprite.size = CGSize(width: dotSize, height: dotSize); d.syncGoo() }
         lightLayer.layout(bx: bx, by: by, cs: cs)
@@ -412,6 +423,7 @@ final class GameScene: SKScene {
         monster?.removeFromParent()
         chest?.removeFromParent(); chest = nil
         bubble?.removeFromParent(); bubble = nil
+        tell?.removeFromParent(); tell = nil; tellKind = nil
         let m = MonsterNode(spec: spec, style: state.monsterStyle)
         monsterLayer.addChild(m)
         monster = m
@@ -440,6 +452,8 @@ final class GameScene: SKScene {
             bubble = b
         }
         if resumed { m.setHealth(CGFloat(hp) / CGFloat(maxHp)) }
+        rollNextTrick()                         // (after the health is final: a resumed or debug-damaged boss can heal)
+        updateTell()                            // a resumed room may be one move from a boss turn
         state.enterRoom(spec)
         layout()
 
@@ -727,7 +741,12 @@ final class GameScene: SKScene {
         revealGhosts()                              // anything the ghost hid last time is back now
         moves += 1
         passTurn()
+        // Roll the boss's next turn one move into the cycle: late enough that a heal sees the health the boss really has now,
+        // early enough that the cue can go up after the move after this one.
+        if spec.boss && moves % stompEvery == 1 { rollNextTrick() }
+        updateTell()
         if spec.boss && moves % stompEvery == 0 {
+            anticipate()                            // the last moments of the warning, then the boss acts
             run(.sequence([.wait(forDuration: 0.7), .run { [weak self] in self?.stomp() }]))
         }
     }
@@ -1010,6 +1029,7 @@ final class GameScene: SKScene {
         let beat = spec
         bubble?.run(.sequence([.fadeOut(withDuration: 0.2), .removeFromParent()]))
         bubble = nil
+        hideTell()
         state.level += 1
         let next = MonsterSpec.forRoom(state.level, bossEvery: bossEvery)
         run(.sequence([
@@ -1038,10 +1058,11 @@ final class GameScene: SKScene {
     /// Rubble can't be connected; clear a dot next to it to crack it.
     private func stomp() {
         guard !won, spec.boss else { return }
-        // Each turn is a small roll between the boss's own trick, a scramble, and (if a parent allows it) a heal
-        let trick = BossTricks.roll(forcedTrick ?? Double.random(in: 0..<1),
-                                    healAllowed: state.bossHeal && recovery.canHeal(hp: hp), last: lastTrick)
+        // Each turn is a roll between the boss's own trick, a scramble, and (if a parent allows it) a heal. The roll was made
+        // a move or two ago (see `finishMove`) so the picture cue could warn about it; check a heal is still allowed.
+        let trick = BossTricks.usable(nextTrick, healAllowed: bossHealAllowed)
         lastTrick = trick
+        hideTell()
         switch trick {
         case .scramble: scrambleAttack(); return
         case .heal: bossHeal(); return
@@ -1083,6 +1104,106 @@ final class GameScene: SKScene {
         }
         burst(at: center(N / 2, CGFloat(N / 2)), color: UIColor(hex: 0xcfd8ff), count: Self.reduceMotion ? 6 : 14)
         saveDirty = true
+    }
+
+    /// Is a boss heal on the menu right now? (A parent switched it on, and there is health and cap left to give.)
+    private var bossHealAllowed: Bool { state.bossHeal && recovery.canHeal(hp: hp) }
+
+    /// Roll what the boss does on its next turn.
+    private func rollNextTrick() {
+        nextTrick = BossTricks.roll(forcedTrick ?? Double.random(in: 0..<1), healAllowed: bossHealAllowed, last: lastTrick)
+    }
+
+    // MARK: The warning cue
+
+    /// Show or hide the picture warning, depending on how close the boss's next turn is.
+    private func updateTell() {
+        guard spec.boss, !lightMode, !won else { hideTell(); return }
+        if nextTrick == .heal && !bossHealAllowed { rollNextTrick() }     // never warn about a heal that can no longer happen
+        if BossTricks.tellShows(moves: moves, stompEvery: stompEvery, next: nextTrick) {
+            showTell(nextTrick)
+        } else if moves % stompEvery != 0 {
+            hideTell()                          // (right after the 3rd move it stays up until the boss acts)
+        }
+    }
+
+    /// Picture-only bubble: two treasures swapping places (scramble) or a heart with a plus (heal). Opposite the weakness bubble.
+    private func makeTell(_ kind: BossTrick) -> SKNode {
+        let node = SKNode()
+        let inner = SKNode()                    // the pop-in and pulse run on this one, so they can't fight `positionTell`'s scale
+        let r: CGFloat = 40
+        let bg = SKSpriteNode(texture: Art.bubble(r))
+        bg.xScale = -1                          // the tail points to the boss, who is on the right
+        inner.addChild(bg)
+        func icon(_ t: SKTexture, _ side: CGFloat, at x: CGFloat) {
+            let s = SKSpriteNode(texture: t)
+            s.size = CGSize(width: side, height: side * t.size().height / max(1, t.size().width))
+            s.position = CGPoint(x: x, y: 0)
+            inner.addChild(s)
+        }
+        switch kind {
+        case .scramble:
+            icon(Art.itemTextures[0], r * 0.7, at: -r * 0.7)
+            icon(Art.swapArrows(r * 0.62), r * 0.62, at: 0)
+            icon(Art.itemTextures[1], r * 0.7, at: r * 0.7)
+        case .heal:
+            icon(Art.heartTexture, r * 1.25, at: -r * 0.35)
+            icon(Art.plusSign(r * 0.62), r * 0.62, at: r * 0.62)
+        case .signature:
+            break
+        }
+        node.addChild(inner)
+        inner.alpha = 0
+        inner.setScale(0.3)
+        inner.run(.group([.fadeIn(withDuration: 0.15), .sequence([.scale(to: 1.15, duration: 0.2), .scale(to: 1, duration: 0.1)])]))
+        if !Self.reduceMotion {
+            let grow = SKAction.scale(by: 1.06, duration: 0.3)
+            inner.run(.sequence([.wait(forDuration: 0.4), .repeatForever(.sequence([grow, grow.reversed()]))]))
+        }
+        return node
+    }
+
+    private func showTell(_ kind: BossTrick) {
+        guard kind != .signature, !won, !lightMode else { return }
+        if tell != nil && tellKind == kind { return }             // already showing it
+        hideTell(animated: false)
+        let t = makeTell(kind)
+        hudLayer.addChild(t)
+        tell = t; tellKind = kind
+        positionTell()
+        Synth.shared.tell()
+        Haptics.tick()
+    }
+
+    private func hideTell(animated: Bool = true) {
+        if animated { tell?.run(.sequence([.fadeOut(withDuration: 0.15), .removeFromParent()])) } else { tell?.removeFromParent() }
+        tell = nil; tellKind = nil
+    }
+
+    /// Opposite shoulder from the weakness bubble, kept on the screen.
+    private func positionTell() {
+        guard let t = tell else { return }
+        let k = max(0.7, ms / 90)
+        t.setScale(k)
+        let halfW = 40 * 1.45 * k
+        t.position = CGPoint(x: max(halfW + 6, mx - ms * 1.5), y: my + ms * 0.85)
+    }
+
+    /// The last moments before the boss acts (the cue is already up): a scramble makes every treasure wobble, a heal makes the
+    /// boss breathe in. Skipped under Reduce Motion (the bubble alone is the warning).
+    private func anticipate() {
+        guard !Self.reduceMotion else { return }
+        switch BossTricks.usable(nextTrick, healAllowed: bossHealAllowed) {
+        case .scramble:
+            let wiggle = SKAction.sequence([.rotate(toAngle: 0.14, duration: 0.07), .rotate(toAngle: -0.14, duration: 0.14),
+                                            .rotate(toAngle: 0.14, duration: 0.14), .rotate(toAngle: -0.14, duration: 0.14),
+                                            .rotate(toAngle: 0, duration: 0.07)])
+            for d in dots.values { d.sprite.run(wiggle, withKey: "wiggle") }
+        case .heal:
+            monster?.inhale()
+        case .signature:
+            break
+        }
     }
 
     /// The boss gets a little health back (only when a parent switched it on; shares the idle-recovery cap).

@@ -176,6 +176,8 @@ final class Synth {
     /// Bat wings flapping as two treasures swap places
     func flap() { for (n, f) in [700.0, 900, 700, 950].enumerated() { tone(f, 0.07, .triangle, vol: 0.07, delay: Double(n) * 0.06, slideTo: f * 0.8) } }
     /// A ghost sneaking up: a wobbly falling "ooOOoo"
+    /// A soft two-note "watch out!" (a happy one, not a scary one): the boss is about to do something
+    func tell() { tone(scale[5], 0.1, .triangle, vol: 0.07); tone(scale[2], 0.16, .triangle, vol: 0.07, delay: 0.11) }
     /// A jumbled little run of notes: the boss re-dealing the board
     func scramble() { for (n, k) in [4, 1, 5, 2, 6].enumerated() { tone(scale[k], 0.09, .triangle, vol: 0.07, delay: Double(n) * 0.05) } }
     func spook() { tone(700, 0.5, .triangle, vol: 0.08, slideTo: 300); tone(520, 0.5, .triangle, vol: 0.05, delay: 0.08, slideTo: 250) }

@@ -108,6 +108,11 @@ Off by default and switched on by a parent, because it bends design rule 1 (no t
   touching treasures (a chequerboard of rubble) sent `ensureMove` into an endless loop; it now frees a pair. Both a missing guard and a missing post-refill
   `ensureMove` were confirmed to make the tests fail. `GameRules.swift` now holds the shared numbers. Not done: a UI-level version through the real touch handling.
 
+- [x] **Boss warning cue** (`dd-06p`): a picture bubble opposite the weakness bubble warns one whole move before a scramble (potion ⇄ gem) or a heal (heart + plus); the boss's
+  own trick has none. The trick is now rolled one move into each cycle (so a heal sees the boss's real health), a soft sound plays, and just before the boss acts the
+  treasures wobble or the boss breathes in (skipped under Reduce Motion; the bubble stays). Checked both cues on the iPad mini 26.1 simulator with `DD_TRICK`. Not checked:
+  the cue in a real fight, iPhone portrait (bubble position near the screen edge), Reduce Motion on a device, the real iPad.
+
 ## Layout and UI tests
 
 - [x] **Settings card on short screens** (`dd-6wg`): in iPad mini landscape (744 pt tall) the card was 742 pt tall and ran 20 pt off the bottom of

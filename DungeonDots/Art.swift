@@ -596,6 +596,40 @@ enum Art {
         }
     }
 
+    /// Two arrows pointing opposite ways (the "trade places" picture the boss's scramble warning uses): blue, ink-outlined.
+    /// `w` is the whole picture's width.
+    static func swapArrows(_ w: CGFloat) -> SKTexture {
+        let h = w * 0.62
+        return centered(CGSize(width: w + 8, height: h + 8)) { g in
+            func arrow(pointingRight right: Bool, y: CGFloat) -> CGPath {
+                let hw = w / 2, t = h * 0.13, head = h * 0.27           // half-width, half the shaft thickness, half the head height
+                let k: CGFloat = right ? 1 : -1                          // mirror for the arrow pointing left
+                let pts: [(CGFloat, CGFloat)] = [(-hw, -t), (hw * 0.2, -t), (hw * 0.2, -head), (hw, 0), (hw * 0.2, head), (hw * 0.2, t), (-hw, t)]
+                let p = CGMutablePath()
+                for (i, q) in pts.enumerated() {
+                    let pt = CGPoint(x: q.0 * k, y: q.1 + y)
+                    i == 0 ? p.move(to: pt) : p.addLine(to: pt)
+                }
+                p.closeSubpath()
+                return p
+            }
+            for (right, y) in [(true, -h * 0.24), (false, h * 0.24)] {
+                cel(g, arrow(pointingRight: right, y: y), Palette.scarf, r: w * 0.4, highlight: CGPoint(x: -0.3, y: -0.3), line: 0.09)
+            }
+        }
+    }
+
+    /// A green plus sign (the boss's heal warning sits next to a heart).
+    static func plusSign(_ s: CGFloat) -> SKTexture {
+        centered(CGSize(width: s + 8, height: s + 8)) { g in
+            let t = s * 0.17
+            let p = CGMutablePath()
+            p.addRect(CGRect(x: -s / 2, y: -t, width: s, height: t * 2))
+            p.addRect(CGRect(x: -t, y: -s / 2, width: t * 2, height: s))
+            cel(g, p, Palette.items[2], r: s * 0.6, highlight: CGPoint(x: -0.3, y: -0.3), line: 0.14)
+        }
+    }
+
     static let crownPath: CGPath = poly(MonsterArt.S, [(-0.42, 0.06), (-0.48, -0.38), (-0.22, -0.14), (0, -0.48),
                                                       (0.22, -0.14), (0.48, -0.38), (0.42, 0.06)])
     /// Golden crown with three ruby dots (bosses wear it; you win it from the chest)
