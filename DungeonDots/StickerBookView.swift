@@ -16,6 +16,11 @@ enum StickerArt {
         let texture: SKTexture?
         if id < StickerBook.itemCount {
             texture = Art.itemTextures[id]
+        } else if let (monster, outfit) = StickerBook.outfitParts(of: id) {
+            // The same photo, but of the monster wearing that outfit
+            var spec = MonsterSpec.all[monster]
+            spec.gear = MonsterGear.outfits[outfit]
+            texture = SKView().texture(from: MonsterNode(spec: spec, style: style))
         } else {
             // A little photo of the animated monster puppet (wings, ahoge and all)
             let spec = MonsterSpec.all[id - StickerBook.itemCount]
@@ -28,7 +33,11 @@ enum StickerArt {
     }
 
     static func name(for id: Int) -> String {
-        id < StickerBook.itemCount ? "Treasure \(id + 1)" : MonsterSpec.all[id - StickerBook.itemCount].name
+        if id < StickerBook.itemCount { return "Treasure \(id + 1)" }
+        if let (monster, outfit) = StickerBook.outfitParts(of: id) {
+            return "\(MonsterSpec.all[monster].name) in its \(MonsterGear.outfitNames[outfit]) outfit"
+        }
+        return MonsterSpec.all[id - StickerBook.itemCount].name
     }
 }
 

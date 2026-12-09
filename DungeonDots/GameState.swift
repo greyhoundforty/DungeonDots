@@ -132,6 +132,8 @@ final class GameState {
         // Debug only: launch with `-dd-settings YES` to open the parent settings card straight away, so it can be
         // checked in a simulator without the 2-second long-press (the argument is read as a UserDefaults value).
         showSettings = UserDefaults.standard.bool(forKey: "dd-settings")
+        // Likewise `-dd-book YES` opens the sticker book straight away
+        showBook = UserDefaults.standard.bool(forKey: "dd-book")
         RoomLayouts.applyTestBoard(json: ProcessInfo.processInfo.environment["DD_TEST_BOARD"])   // UI tests only (see there)
         #endif
     }
@@ -148,7 +150,7 @@ final class GameState {
         cardBody = "You bonked \(beat.name)! " + (beat.boss ? "The golden crown is yours." : "The treasure is yours.")
         cardNote = next.boss ? "Uh oh… a BOSS is next: \(next.name)!" : "Next up: \(next.name)"
         buttonText = "Next room"
-        newSticker = stickers.award()           // the chest's prize
+        newSticker = stickers.award(beating: beat)     // the chest's prize (the outfit sticker, if the monster wore one)
         screen = .won
     }
 }

@@ -29,6 +29,9 @@ enum MonsterGear {
         [.helmet, .cape, .scarf],       // "hero"
     ]
 
+    /// What each outfit is called (the sticker book reads this aloud for VoiceOver; the game never shows it as text).
+    static let outfitNames = ["guard", "rogue", "hero"]
+
     /// Which section of rooms this room is in, from 0: rooms 1...bossEvery are section 0, and so on.
     /// A boss room belongs to the section it ends.
     static func section(forRoom room: Int, bossEvery: Int) -> Int {

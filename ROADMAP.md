@@ -113,6 +113,11 @@ Off by default and switched on by a parent, because it bends design rule 1 (no t
   treasures wobble or the boss breathes in (skipped under Reduce Motion; the bubble stays). Checked both cues on the iPad mini 26.1 simulator with `DD_TRICK`. Not checked:
   the cue in a real fight, iPhone portrait (bubble position near the screen edge), Reduce Motion on a device, the real iPad.
 
+- [x] **Gear in the sticker book** (`dd-l6b`): 18 new outfit stickers (each of the 6 monsters in each of the 3 outfits), earned by beating a normal-room monster that wears
+  the outfit (`StickerBook.award(beating:)`); the book grows from 11 to 29 and old saves load unchanged. Rendered all 29 pictures in cel and pixel style (a throwaway contact
+  sheet); the book view itself was opened on the simulator with `-dd-book YES` but only its first rows, which show the old stickers. Not checked: scrolling to the outfit
+  rows in the real book, the "new sticker" pop for an outfit sticker, voxel style, iPhone, the real iPad.
+
 ## Layout and UI tests
 
 - [x] **Settings card on short screens** (`dd-6wg`): in iPad mini landscape (744 pt tall) the card was 742 pt tall and ran 20 pt off the bottom of
