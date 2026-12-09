@@ -31,6 +31,8 @@ struct MonsterSpec {
     /// What a classic (dot-board) boss does every few moves to get in the way. Never punishing.
     enum Attack { case stomp, goo, swap, ghost }
     var attack = Attack.stomp
+    /// Flair worn in later rooms (see `MonsterGear`). Empty for the roster itself; `forRoom` fills it in.
+    var gear: [GearPiece] = []
 
     static let all: [MonsterSpec] = [
         MonsterSpec(name: "Gloop", shape: .slime, material: .jelly, tone: Tone(0x7fe07a, 0x3f9e4f, 0xe3ffd0), iris: UIColor(hex: 0x1f8a9e),
@@ -67,10 +69,13 @@ struct MonsterSpec {
             var m = all[bossIndex(room: room, bossEvery: bossEvery)]
             m.name = "King " + m.name
             m.boss = true
+            m.gear = MonsterGear.pieces(forRoom: room, bossEvery: bossEvery, monsterCount: all.count, boss: true)
             return m
         }
         let normalRooms = room - room / bossEvery
-        return all[(normalRooms - 1) % all.count]
+        var m = all[(normalRooms - 1) % all.count]
+        m.gear = MonsterGear.pieces(forRoom: room, bossEvery: bossEvery, monsterCount: all.count, boss: false)
+        return m
     }
 }
 
@@ -675,6 +680,19 @@ final class MonsterNode: SKNode {
     /// Restyle a cel texture for this monster (cel style returns it unchanged).
     private func tex(_ t: SKTexture, _ part: String) -> SKTexture { style.apply(t, spec: spec, part: part) }
 
+    /// Hang this monster's gear on the rig (see `MonsterGear`). Called in layers so each piece lands at the right depth:
+    /// `behind` = the cape; otherwise just the listed `pieces`, in that order.
+    private func addGear(behind: Bool = false, pieces: [GearPiece] = []) {
+        for piece in spec.gear {
+            let g = GearArt.draw(piece, for: spec)
+            guard behind ? g.behind : (!g.behind && pieces.contains(piece)) else { continue }
+            let sprite = SKSpriteNode(texture: tex(g.texture, g.part))
+            sprite.position = g.position
+            sprite.zRotation = g.rotation
+            rig.addChild(sprite)
+        }
+    }
+
     init(spec: MonsterSpec, style: MonsterStyle = .cel) {
         self.spec = spec
         self.style = style
@@ -694,6 +712,7 @@ final class MonsterNode: SKNode {
         introNode.addChild(sizer)
         sizer.addChild(shadow)
         sizer.addChild(rig)
+        addGear(behind: true)                   // a cape sits behind everything, wings included
 
         // Wings flap behind the body. The left one is the right one mirrored (xScale = -1),
         // so it rotates the opposite way: multiply the angle by `side`.
@@ -723,6 +742,7 @@ final class MonsterNode: SKNode {
         }
 
         rig.addChild(SKSpriteNode(texture: tex(MonsterArt.body(spec, style: style), "body")))
+        addGear(pieces: [.scarf, .helmet])      // worn on the body: over it, but under the plasters and the face
         rig.addChild(hurtLayer)                 // on the body, under the eyes
 
         if spec.boss {
@@ -753,6 +773,7 @@ final class MonsterNode: SKNode {
         rig.addChild(face)
         hitFace.isHidden = true
         rig.addChild(hitFace)
+        addGear(pieces: [.shield, .sword])      // held out at the sides, in front of the body
         sweat.alpha = 0
         rig.addChild(sweat)
         flashOverlay.color = .white             // blend factor 1 turns the whole picture into a white silhouette

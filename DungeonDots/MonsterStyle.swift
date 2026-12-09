@@ -51,7 +51,8 @@ enum MonsterStyle: String, CaseIterable {
         if part == "shadow" { return tex }
         let key = "\(spec.name)|\(rawValue)|\(part)"
         if let hit = Self.cache[key] { return hit }
-        var out = PixelArt.convert(tex, palette: PixelArt.palette(for: spec))
+        let palette = part.hasPrefix("gear.") ? PixelArt.gearPalette : PixelArt.palette(for: spec)
+        var out = PixelArt.convert(tex, palette: palette)
         // Voxel = the pixel picture plus cubes, but only on the parts that make the silhouette. The
         // face parts sit flat on the cubes' front faces, so they stay plain pixels.
         if self == .voxel && Self.cubed.contains(part) {
