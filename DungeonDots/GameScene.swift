@@ -152,12 +152,12 @@ final class GameScene: SKScene {
     private var tell: SKNode?
     private var tellKind: BossTrick?
     /// Debug only: `DD_TRICK=scramble|heal|signature` forces the boss's roll, to see each trick on a simulator.
-    private let forcedTrick: Double? = {
+    private let forcedTrick: BossTrick? = {
         #if DEBUG
         switch ProcessInfo.processInfo.environment["DD_TRICK"] {
-        case "signature": return 0.0       // the low end of the roll is always the signature trick
-        case "scramble": return 0.7        // lands in the scramble slice whether or not healing is on the menu
-        case "heal": return 0.95           // the top 20%
+        case "signature": return .signature
+        case "scramble": return .scramble
+        case "heal": return .heal          // (becomes the boss's own trick when healing isn't allowed: see `BossTricks.usable`)
         default: return nil
         }
         #else
@@ -1111,7 +1111,8 @@ final class GameScene: SKScene {
 
     /// Roll what the boss does on its next turn.
     private func rollNextTrick() {
-        nextTrick = BossTricks.roll(forcedTrick ?? Double.random(in: 0..<1), healAllowed: bossHealAllowed, last: lastTrick)
+        if let forced = forcedTrick { nextTrick = forced; return }
+        nextTrick = BossTricks.roll(Double.random(in: 0..<1), odds: spec.odds, healAllowed: bossHealAllowed, last: lastTrick)
     }
 
     // MARK: The warning cue

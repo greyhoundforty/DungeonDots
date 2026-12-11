@@ -81,7 +81,7 @@ final class PlaythroughTests: XCTestCase {
 
     /// One boss turn, as `GameScene.stomp` does it (heal is a parent opt-in, so it is off here).
     private func bossTurn(_ b: Board, _ spec: MonsterSpec, last: inout BossTrick?) {
-        let trick = BossTricks.roll(Double.random(in: 0..<1), healAllowed: false, last: last)
+        let trick = BossTricks.roll(Double.random(in: 0..<1), odds: spec.odds, healAllowed: false, last: last)
         last = trick
         switch trick {
         case .scramble: b.scramble()

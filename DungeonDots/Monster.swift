@@ -31,17 +31,21 @@ struct MonsterSpec {
     /// What a classic (dot-board) boss does every few moves to get in the way. Never punishing.
     enum Attack { case stomp, goo, swap, ghost }
     var attack = Attack.stomp
+    /// How this boss splits its turns between its own trick, a scramble and a heal (see `BossTricks`). Only the four classic
+    /// bosses have their own; it is the "personality" of the fight.
+    var odds = BossOdds.standard
     /// Flair worn in later rooms (see `MonsterGear`). Empty for the roster itself; `forRoom` fills it in.
     var gear: [GearPiece] = []
 
     static let all: [MonsterSpec] = [
         MonsterSpec(name: "Gloop", shape: .slime, material: .jelly, tone: Tone(0x7fe07a, 0x3f9e4f, 0xe3ffd0), iris: UIColor(hex: 0x1f8a9e),
-                    attack: .goo),
+                    attack: .goo, odds: BossOdds(signature: 6, scramble: 2, heal: 2)),            // patient: mostly goo
         MonsterSpec(name: "Batty", wings: true, fangs: true, material: .fur, tone: Tone(0x9b7ff0, 0x5d43b5, 0xe6dcff), iris: UIColor(hex: 0xe0457b),
-                    attack: .swap),
-        MonsterSpec(name: "Rocky", shape: .rock, material: .stone, tone: Tone(0xb3a79c, 0x766a61, 0xefe7df), iris: UIColor(hex: 0xf08a20)),
+                    attack: .swap, odds: BossOdds(signature: 4, scramble: 4, heal: 2)),           // fluttery: shuffles the most (as often as its swap)
+        MonsterSpec(name: "Rocky", shape: .rock, material: .stone, tone: Tone(0xb3a79c, 0x766a61, 0xefe7df), iris: UIColor(hex: 0xf08a20),
+                    odds: BossOdds(signature: 7, scramble: 1, heal: 2)),                          // stubborn: almost always rubble
         MonsterSpec(name: "Boo", shape: .ghost, material: .spirit, tone: Tone(0xeef3ff, 0xaeb9df, 0xffffff), iris: UIColor(hex: 0x6c5ce7),
-                    attack: .ghost),
+                    attack: .ghost, odds: BossOdds(signature: 4, scramble: 3, heal: 3)),          // tricksy: hides, shuffles, recovers
         MonsterSpec(name: "Cyclops", eyes: 1, horns: true, material: .plush, tone: Tone(0xff9cc4, 0xcf5a8c, 0xffe0ee), iris: UIColor(hex: 0x2f8cff)),
         MonsterSpec(name: "Dragon Pup", wings: true, horns: true, fangs: true, slit: true, material: .scales,
                     tone: Tone(0xff8a4c, 0xc74d1f, 0xffd9bd), iris: UIColor(hex: 0xf5b400)),

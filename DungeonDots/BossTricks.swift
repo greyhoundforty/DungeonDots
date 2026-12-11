@@ -16,21 +16,28 @@ enum BossTrick: Equatable {
     case heal           // the boss gets a little health back (parent opt-in)
 }
 
-enum BossTricks {
-    /// How likely each trick is, before the rules below take some away. Relative weights, not percentages.
-    static let signatureWeight = 5.0
-    static let scrambleWeight = 3.0
-    static let healWeight = 2.0
+/// How likely each trick is for a boss, before the rules in `BossTricks.roll` take some away (dd-z0j). Relative weights, not
+/// percentages. Each classic boss has its own (`MonsterSpec.odds`), which is what gives the four fights their different feel.
+struct BossOdds: Equatable {
+    var signature: Double
+    var scramble: Double
+    var heal: Double
 
+    /// What a boss without a personality uses (also the light-puzzle bosses, which never roll)
+    static let standard = BossOdds(signature: 5, scramble: 3, heal: 2)
+}
+
+enum BossTricks {
     /// Pick this turn's trick. `x` is a random number in 0..<1 (passed in so tests can choose it).
+    /// - `odds`: the boss's own weights (its personality).
     /// - `healAllowed`: a parent switched boss healing on AND there is room left to heal (see `Recovery.canHeal`).
     /// - `last`: what the boss did last turn. A scramble or a heal is never done twice in a row, so the child gets a
     ///   breather; the boss's own trick can repeat.
-    static func roll(_ x: Double, healAllowed: Bool, last: BossTrick?) -> BossTrick {
+    static func roll(_ x: Double, odds: BossOdds = .standard, healAllowed: Bool, last: BossTrick?) -> BossTrick {
         let options: [(BossTrick, Double)] = [
-            (.signature, signatureWeight),
-            (.scramble, last == .scramble ? 0 : scrambleWeight),
-            (.heal, healAllowed && last != .heal ? healWeight : 0),
+            (.signature, odds.signature),
+            (.scramble, last == .scramble ? 0 : odds.scramble),
+            (.heal, healAllowed && last != .heal ? odds.heal : 0),
         ]
         let total = options.reduce(0) { $0 + $1.1 }
         var point = min(max(x, 0), 0.999_999) * total

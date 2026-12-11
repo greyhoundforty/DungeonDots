@@ -153,3 +153,65 @@ final class BossTellTests: XCTestCase {
         }
     }
 }
+
+// MARK: - Boss personalities (dd-z0j)
+
+final class BossPersonalityTests: XCTestCase {
+    private func odds(_ name: String) -> BossOdds { MonsterSpec.all.first { $0.name == name }!.odds }
+
+    /// How often a boss with these odds scrambles, over a sweep of the whole dial (healing on, nothing done last turn).
+    private func share(_ trick: BossTrick, _ odds: BossOdds) -> Double {
+        let n = 10_000
+        let hits = (0..<n).filter { BossTricks.roll(Double($0) / Double(n), odds: odds, healAllowed: true, last: nil) == trick }.count
+        return Double(hits) / Double(n)
+    }
+
+    func testTheFourClassicBossesHaveDifferentPersonalities() {
+        let four = ["Gloop", "Batty", "Rocky", "Boo"].map { odds($0) }
+        XCTAssertEqual(Set(four.map { "\($0)" }).count, 4, "no two bosses share odds")
+        XCTAssertTrue(four.allSatisfy { $0 != .standard })
+    }
+
+    func testEveryBossCanStillDoEveryTrickAndMostlyDoesItsOwn() {
+        for name in ["Gloop", "Batty", "Rocky", "Boo"] {
+            let o = odds(name)
+            XCTAssertGreaterThan(o.signature, 0, name); XCTAssertGreaterThan(o.scramble, 0, name); XCTAssertGreaterThan(o.heal, 0, name)
+            XCTAssertGreaterThan(share(.signature, o), 0.3, "\(name) still does its own trick a good share of the time")
+        }
+        // all except the fluttery bat do their own trick more than any other
+        for name in ["Gloop", "Rocky", "Boo"] {
+            XCTAssertGreaterThan(share(.signature, odds(name)), share(.scramble, odds(name)), name)
+        }
+    }
+
+    func testTheOddsMatchTheDescribedPersonalities() {
+        let s = { (name: String) in self.share(.scramble, self.odds(name)) }
+        XCTAssertGreaterThan(s("Batty"), s("Boo"), "the bat shuffles the most")
+        XCTAssertGreaterThan(s("Boo"), s("Gloop"))
+        XCTAssertGreaterThan(s("Gloop"), s("Rocky"), "the rock almost never scrambles")
+        XCTAssertGreaterThan(share(.signature, odds("Rocky")), 0.6, "the rock is mostly rubble")
+    }
+
+    func testAKingKeepsItsPersonalityAndLightBossesUseTheDefault() {
+        XCTAssertEqual(MonsterSpec.forRoom(4, bossEvery: 4).odds, odds("Gloop"))      // King Gloop
+        XCTAssertEqual(MonsterSpec.forRoom(12, bossEvery: 4).odds, odds("Batty"))     // King Batty
+        XCTAssertEqual(odds("Cyclops"), .standard)
+        XCTAssertEqual(odds("Dragon Pup"), .standard)
+    }
+
+    func testStandardOddsKeepTheOriginalFiveThreeTwo() {
+        XCTAssertEqual(BossOdds.standard, BossOdds(signature: 5, scramble: 3, heal: 2))
+        XCTAssertEqual(BossTricks.roll(0.5, healAllowed: true, last: nil), BossTricks.roll(0.5, odds: .standard, healAllowed: true, last: nil))
+    }
+
+    func testTheNoRepeatRuleHoldsForEveryPersonality() {
+        for name in ["Gloop", "Batty", "Rocky", "Boo"] {
+            for i in 0..<1000 {
+                let x = Double(i) / 1000
+                XCTAssertNotEqual(BossTricks.roll(x, odds: odds(name), healAllowed: true, last: .scramble), .scramble, name)
+                XCTAssertNotEqual(BossTricks.roll(x, odds: odds(name), healAllowed: true, last: .heal), .heal, name)
+                XCTAssertNotEqual(BossTricks.roll(x, odds: odds(name), healAllowed: false, last: nil), .heal, name)
+            }
+        }
+    }
+}

@@ -118,6 +118,11 @@ Off by default and switched on by a parent, because it bends design rule 1 (no t
   sheet); the book view itself was opened on the simulator with `-dd-book YES` but only its first rows, which show the old stickers. Not checked: scrolling to the outfit
   rows in the real book, the "new sticker" pop for an outfit sticker, voxel style, iPhone, the real iPad.
 
+- [x] **Boss personalities** (`dd-z0j`): each classic boss has its own odds for its own trick / a scramble / a heal (`MonsterSpec.odds`, `BossOdds`): Gloop 6/2/2, Batty 4/4/2 (shuffles
+  the most), Rocky 7/1/2 (almost always rubble), Boo 4/3/3; the no-repeat rule and heal opt-in are unchanged, and the soak test rolls with each boss's own odds. Batty started at 3/5/2 and
+  was toned down after a test showed it would scramble more than half its turns. Checked on the simulator that the `DD_TRICK` debug switch still forces the cue. Not checked: how the four
+  fights feel over a whole boss fight on the iPad.
+
 ## Layout and UI tests
 
 - [x] **Settings card on short screens** (`dd-6wg`): in iPad mini landscape (744 pt tall) the card was 742 pt tall and ran 20 pt off the bottom of

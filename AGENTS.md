@@ -109,9 +109,11 @@ MonsterGearArt.swift  The pictures and placement for each `GearPiece` (drawn in 
                       `gear.*` so `MonsterStyle` snaps them to their own small palette (`PixelArt.gearPalette`) in pixel and voxel.
 HurtStage.swift       Pure: which damage look (0-3) a health value shows, with a small margin when healing so it doesn't flicker
 HealthSummary.swift   Pure: the sentence VoiceOver reads for the board ("Monster has 3 of 5 hearts left"); `GameScene` refreshes it after a bonk, heal or resume
-BossTricks.swift      Pure (`dd-kwj`): what a classic boss does on its turn. `BossTricks.roll` picks between its own trick (weight 5),
-                      a scramble of the board (3) and, only if `BossHealSetting` (`dd-bossheal`, default off) allows and there is
-                      cap left, a heal (2); never a scramble or heal twice in a row. `Board.scramble` re-deals the ordinary treasures'
+BossTricks.swift      Pure (`dd-kwj`): what a classic boss does on its turn. `BossTricks.roll` picks between its own trick,
+                      a scramble of the board and, only if `BossHealSetting` (`dd-bossheal`, default off) allows and there is
+                      cap left, a heal; never a scramble or heal twice in a row. The weights are each boss's personality
+                      (`dd-z0j`, `MonsterSpec.odds`, own-trick/scramble/heal): Gloop 6/2/2 patient, Batty 4/4/2 fluttery (shuffles the most),
+                      Rocky 7/1/2 stubborn, Boo 4/3/3 tricksy; anything else uses `BossOdds.standard` 5/3/2. `Board.scramble` re-deals the ordinary treasures'
                       colours (specials and the dragged chain stay put, `ensureMove` after). The roll is made one move into each
                       3-move cycle (`GameScene.rollNextTrick`) so `dd-06p`'s picture cue can warn one whole move ahead: a bubble on the
                       boss's other shoulder (potion ⇄ gem = scramble, heart + plus = heal; none for the boss's own trick), with a soft
@@ -262,7 +264,7 @@ JavaScript syntax check: extract the `<script>` block and run `node --check`.
 - **The app can crash at launch in the simulator** with an `AudioUnitInitialize` RPC timeout (audio engine start-up). Relaunch.
 - **Debug launch switches:** `-dd-level N` (jump to room N), `-dd-two YES` (two players), `SIMCTL_CHILD_DD_HP=0.2` (start the
   room at 20% health, to see the damage stages), `DD_CLASSIC_ART=1` (the old flat monsters), `SIMCTL_CHILD_DD_HEAL=1.2` (with `DD_HP=0.2`: heal a tenth every 1.2 s, debug builds only), `-dd-settings YES` (open parent settings at launch, debug builds only), `-dd-book YES` (open the sticker book at launch, debug builds only), `DD_TEST_BOARD='{json}'` (UI tests: write that board into Documents/Rooms; a normal launch removes it again),
-  `-dd-boards-off "(heart.json,crown.json)"` (switch boards off), `DD_PLAY=1` (skip the start card and play at once, debug only), `SIMCTL_CHILD_DD_TRICK=scramble|heal|signature` (a boss shows its warning cue 1 s into play and takes one forced turn at 6 s, debug builds only; `heal` also needs `-dd-bossheal YES` and a hurt boss, e.g. `DD_HP=0.5` with `-dd-level 12`), `-dd-bossheal YES` / `-dd-regen YES` (turn on the boss-heal / idle-heal setting; unlike the debug-only ones it also works in a release build, since it is just the saved setting). Example:
+  `-dd-boards-off "(heart.json,crown.json)"` (switch boards off), `DD_PLAY=1` (skip the start card and play at once, debug only), `SIMCTL_CHILD_DD_TRICK=scramble|heal|signature` (forces the boss's every roll to that trick, so it shows its warning cue 1 s into play and takes one forced turn at 6 s, debug builds only; `heal` also needs `-dd-bossheal YES` and a hurt boss, e.g. `DD_HP=0.5` with `-dd-level 12`), `-dd-bossheal YES` / `-dd-regen YES` (turn on the boss-heal / idle-heal setting; unlike the debug-only ones it also works in a release build, since it is just the saved setting). Example:
   `SIMCTL_CHILD_DD_HP=0.2 xcrun simctl launch <udid> dev.greyhoundforty.DungeonDots -dd-level 12`.
 - **No music on a simulator:** `Synth.startMusic()` is skipped when built for the Simulator (sound effects still play), so testing is quiet.
   Launch with `SIMCTL_CHILD_DD_MUSIC=1` to hear the tune there. Devices are unaffected.
