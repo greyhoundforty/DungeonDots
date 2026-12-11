@@ -3,14 +3,37 @@
 //  StickerBookView for how they look). Every cleared room's chest drops one.
 //
 //  Sticker ids: 0..<itemCount are the treasures (same order as Palette.items),
-//  then one portrait per monster in MonsterSpec.all order.
+//  then one portrait per monster in MonsterSpec.all order, then (dd-l6b) one "outfit" sticker for every
+//  monster wearing every outfit (MonsterGear.outfits): `outfitID(monster:outfit:)`. The outfit stickers
+//  are EARNED, not random: beating a monster that wears an outfit gives that exact sticker (see `award(beating:)`).
+//  The first 11 ids never change, so a book saved before outfits existed loads as it was.
 
 import Foundation
 
 struct StickerBook: Equatable {
     static let itemCount = 5
     static let monsterCount = 6
-    static var total: Int { itemCount + monsterCount }
+    static var baseTotal: Int { itemCount + monsterCount }          // treasures + monster portraits: the original book
+    static var outfitCount: Int { MonsterGear.outfits.count }
+    static var total: Int { baseTotal + monsterCount * outfitCount }
+
+    /// The id of "this monster (index into MonsterSpec.all) in this outfit (index into MonsterGear.outfits)"
+    static func outfitID(monster: Int, outfit: Int) -> Int { baseTotal + monster * outfitCount + outfit }
+
+    /// Which monster and outfit an outfit sticker shows (nil for a treasure or a plain portrait)
+    static func outfitParts(of id: Int) -> (monster: Int, outfit: Int)? {
+        guard id >= baseTotal, id < total else { return nil }
+        return ((id - baseTotal) / outfitCount, (id - baseTotal) % outfitCount)
+    }
+
+    /// The outfit sticker for beating this monster, if it is a normal-room monster wearing one of the outfits.
+    /// (A boss wears a crown, so the helmet part of the outfit is missing and its picture wouldn't match; bosses give none.)
+    static func outfitSticker(for spec: MonsterSpec) -> Int? {
+        guard !spec.boss, !spec.gear.isEmpty,
+              let monster = MonsterSpec.all.firstIndex(where: { $0.name == spec.name }),
+              let outfit = MonsterGear.outfits.firstIndex(of: spec.gear) else { return nil }
+        return outfitID(monster: monster, outfit: outfit)
+    }
 
     private(set) var collected: Set<Int>
 
@@ -25,14 +48,32 @@ struct StickerBook: Equatable {
     /// Sorted so what we save to disk is stable
     var saved: [Int] { collected.sorted() }
 
-    /// The chest drops a random sticker he doesn't have yet, so every room feels like a prize.
-    /// Once the book is full it drops a random one (a duplicate) so the chest is never empty.
+    /// The chest drops a random treasure or portrait sticker he doesn't have yet, so every room feels like a prize.
+    /// Once those are all found it drops a random one (a duplicate) so the chest is never empty.
+    /// Outfit stickers are never dropped at random: they come from `award(beating:)`.
     @discardableResult
     mutating func award<G: RandomNumberGenerator>(using generator: inout G) -> Int {
-        let missing = (0..<Self.total).filter { !collected.contains($0) }
-        let pick = (missing.isEmpty ? Array(0..<Self.total) : missing).randomElement(using: &generator)!
+        let missing = (0..<Self.baseTotal).filter { !collected.contains($0) }
+        let pick = (missing.isEmpty ? Array(0..<Self.baseTotal) : missing).randomElement(using: &generator)!
         collected.insert(pick)
         return pick
+    }
+
+    /// The chest after beating `spec`: if it wore an outfit he hasn't got the sticker for yet, THAT is the prize (so playing on
+    /// past room 9 fills the book with what he actually saw); otherwise the usual random one.
+    @discardableResult
+    mutating func award<G: RandomNumberGenerator>(beating spec: MonsterSpec, using generator: inout G) -> Int {
+        if let id = Self.outfitSticker(for: spec), !collected.contains(id) {
+            collected.insert(id)
+            return id
+        }
+        return award(using: &generator)
+    }
+
+    @discardableResult
+    mutating func award(beating spec: MonsterSpec) -> Int {
+        var generator = SystemRandomNumberGenerator()
+        return award(beating: spec, using: &generator)
     }
 
     @discardableResult

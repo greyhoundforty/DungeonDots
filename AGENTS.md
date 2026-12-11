@@ -72,7 +72,11 @@ To un-freeze, make a bead for the specific port.
 DungeonDotsApp.swift  SwiftUI: SpriteView full-screen + HUD (title, mute) + parchment cards + settings
 World.swift           Pure world rule: `World.forRoom(room, bossEvery:)` picks the wall style (changes after each boss,
                       cycles dungeon → moss cave → ice crypt → lava forge); colours are `WorldTheme` in Art.swift
-Stickers.swift        Pure sticker-collection rules (StickerBook); StickerBookView.swift draws the book
+Stickers.swift        Pure sticker-collection rules (StickerBook); StickerBookView.swift draws the book. 29 stickers: 5 treasures + 6 monster
+                      portraits (ids 0-10, the original book: a random one drops from each chest) + 18 outfit stickers (`dd-l6b`, ids 11-28: each monster
+                      in each `MonsterGear` outfit). An outfit sticker is EARNED: beating a normal-room monster that wears an outfit gives that exact
+                      sticker if he lacks it (`award(beating:)`; bosses give none); otherwise the chest is a random base one. All 18 are reachable by
+                      room 32. Old saves (ids 0-10) load unchanged.
 MapView.swift         SwiftUI dungeon map shown after a room is cleared (replaces the old Next room card)
 FlowPuzzle.swift      Pure rules of the "power the light" boss puzzle (paths, cut/shrink, hint, solver, generator, difficulty tiers)
 LightLayer.swift      SKNode that draws that puzzle (gems, glowing paths, hint trail) and turns touches into moves
@@ -257,9 +261,11 @@ JavaScript syntax check: extract the `<script>` block and run `node --check`.
   start on a hand-driven mini; an iPad Pro simulator ran the tests fine.
 - **The app can crash at launch in the simulator** with an `AudioUnitInitialize` RPC timeout (audio engine start-up). Relaunch.
 - **Debug launch switches:** `-dd-level N` (jump to room N), `-dd-two YES` (two players), `SIMCTL_CHILD_DD_HP=0.2` (start the
-  room at 20% health, to see the damage stages), `DD_CLASSIC_ART=1` (the old flat monsters), `SIMCTL_CHILD_DD_HEAL=1.2` (with `DD_HP=0.2`: heal a tenth every 1.2 s, debug builds only), `-dd-settings YES` (open parent settings at launch, debug builds only), `DD_TEST_BOARD='{json}'` (UI tests: write that board into Documents/Rooms; a normal launch removes it again),
+  room at 20% health, to see the damage stages), `DD_CLASSIC_ART=1` (the old flat monsters), `SIMCTL_CHILD_DD_HEAL=1.2` (with `DD_HP=0.2`: heal a tenth every 1.2 s, debug builds only), `-dd-settings YES` (open parent settings at launch, debug builds only), `-dd-book YES` (open the sticker book at launch, debug builds only), `DD_TEST_BOARD='{json}'` (UI tests: write that board into Documents/Rooms; a normal launch removes it again),
   `-dd-boards-off "(heart.json,crown.json)"` (switch boards off), `DD_PLAY=1` (skip the start card and play at once, debug only), `SIMCTL_CHILD_DD_TRICK=scramble|heal|signature` (a boss shows its warning cue 1 s into play and takes one forced turn at 6 s, debug builds only; `heal` also needs `-dd-bossheal YES` and a hurt boss, e.g. `DD_HP=0.5` with `-dd-level 12`), `-dd-bossheal YES` / `-dd-regen YES` (turn on the boss-heal / idle-heal setting; unlike the debug-only ones it also works in a release build, since it is just the saved setting). Example:
   `SIMCTL_CHILD_DD_HP=0.2 xcrun simctl launch <udid> dev.greyhoundforty.DungeonDots -dd-level 12`.
+- **No music on a simulator:** `Synth.startMusic()` is skipped when built for the Simulator (sound effects still play), so testing is quiet.
+  Launch with `SIMCTL_CHILD_DD_MUSIC=1` to hear the tune there. Devices are unaffected.
 - **Reduce Motion on a simulator:** `xcrun simctl spawn <udid> defaults write com.apple.Accessibility ReduceMotionEnabled -bool true`
   (and `-bool false` to undo), then relaunch the app. `GameScene.reduceMotion` and SwiftUI's `accessibilityReduceMotion` both pick it up.
   To compare, take the same burst of `xcrun simctl io <udid> screenshot` frames with it on and off (the heal needs `DD_HP=0.2 DD_HEAL=1.2 DD_PLAY=1`).
