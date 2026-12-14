@@ -36,6 +36,8 @@ struct MonsterSpec {
     var odds = BossOdds.standard
     /// Flair worn in later rooms (see `MonsterGear`). Empty for the roster itself; `forRoom` fills it in.
     var gear: [GearPiece] = []
+    /// Which colour set the gear wears (see `MonsterGear.variant`); 0 = the original steel.
+    var gearVariant = 0
 
     static let all: [MonsterSpec] = [
         MonsterSpec(name: "Gloop", shape: .slime, material: .jelly, tone: Tone(0x7fe07a, 0x3f9e4f, 0xe3ffd0), iris: UIColor(hex: 0x1f8a9e),
@@ -74,11 +76,13 @@ struct MonsterSpec {
             m.name = "King " + m.name
             m.boss = true
             m.gear = MonsterGear.pieces(forRoom: room, bossEvery: bossEvery, monsterCount: all.count, boss: true)
+            m.gearVariant = MonsterGear.variant(forRoom: room, bossEvery: bossEvery, monsterCount: all.count)
             return m
         }
         let normalRooms = room - room / bossEvery
         var m = all[(normalRooms - 1) % all.count]
         m.gear = MonsterGear.pieces(forRoom: room, bossEvery: bossEvery, monsterCount: all.count, boss: false)
+        m.gearVariant = MonsterGear.variant(forRoom: room, bossEvery: bossEvery, monsterCount: all.count)
         return m
     }
 }
