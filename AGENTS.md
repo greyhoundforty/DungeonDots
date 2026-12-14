@@ -104,9 +104,12 @@ Monster.swift         MonsterSpec (data) · MonsterArt (drawing) · MonsterNode 
                       blink, gaze, wings, hit face, damage stages via setHealth, which also heals: marks come off, `healSparkle`)
 MonsterGear.swift     Pure (`dd-d80`): which flair a monster wears. From the second lap of monsters (room 9) every section of rooms gets one
                       of three outfits (helmet+shield, scarf+sword, helmet+cape+scarf; they cycle); a boss skips the helmet, since it
-                      wears a crown. Cosmetic only. `MonsterSpec.forRoom` fills `spec.gear`; the roster itself stays plain.
+                      wears a crown. Cosmetic only. `MonsterSpec.forRoom` fills `spec.gear`; the roster itself stays plain. Each LAP through the three outfits
+                      (12 rooms) wears the next colour set (`dd-gee`, `Palette.gearTones`: steel, bronze, gold; `MonsterGear.variant`, `spec.gearVariant`),
+                      so rooms 9-20 steel, 21-32 bronze, 33-44 gold, then round again. Only colours change: the pieces, and so the outfit
+                      sticker earned, are the same in every lap (stickers are always drawn in steel).
 MonsterGearArt.swift  The pictures and placement for each `GearPiece` (drawn in code, fitted to each body shape). Gear parts are named
-                      `gear.*` so `MonsterStyle` snaps them to their own small palette (`PixelArt.gearPalette`) in pixel and voxel.
+                      `gear.<piece>...v<variant>` so `MonsterStyle` snaps them to their own small palette (`PixelArt.gearPalette`, every variant's colours) in pixel and voxel.
 HurtStage.swift       Pure: which damage look (0-3) a health value shows, with a small margin when healing so it doesn't flicker
 HealthSummary.swift   Pure: the sentence VoiceOver reads for the board ("Monster has 3 of 5 hearts left"); `GameScene` refreshes it after a bonk, heal or resume
 BossTricks.swift      Pure (`dd-kwj`): what a classic boss does on its turn. `BossTricks.roll` picks between its own trick,

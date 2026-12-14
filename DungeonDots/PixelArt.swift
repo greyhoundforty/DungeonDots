@@ -36,7 +36,9 @@ enum PixelArt {
     /// monster's: otherwise a blue scarf would be pulled towards Boo's pale blues and look different on each one.
     static let gearPalette: [UIColor] = {
         var p: [UIColor] = [Palette.ink, UIColor.white]
-        for t in [Palette.steel, Palette.gold, Palette.wood, Palette.scarf, Palette.cape] { p += [t.base, t.dark, t.light] }
+        for set in Palette.gearTones {
+            for t in [set.metal, set.trim, set.wood, set.cloth, set.cape] { p += [t.base, t.dark, t.light] }
+        }
         return p
     }()
 

@@ -69,6 +69,19 @@ enum Palette {
     static let steel = Tone(0xc3cde0, 0x6f7b95, 0xf4f8ff)
     static let scarf = Tone(0x4f7cf0, 0x2c4bb0, 0xc3d3ff)
     static let cape  = Tone(0xe0404f, 0x9a1f35, 0xffa8ae)
+
+    /// One lap's colours for ALL the gear (dd-gee): the metal bits, the trim (helmet rim, shield boss, sword guard), the wood, the scarf
+    /// and the cape. `MonsterGear.variant` picks which lap wears which; variant 0 is the original steel, gold and red/blue.
+    struct GearTones {
+        let metal: Tone, trim: Tone, wood: Tone, cloth: Tone, cape: Tone
+    }
+    static let gearTones: [GearTones] = [
+        GearTones(metal: steel, trim: gold, wood: wood, cloth: scarf, cape: cape),                                    // steel
+        GearTones(metal: Tone(0xd9985a, 0x8c5426, 0xffe3bf), trim: steel, wood: wood,                                // bronze, teal scarf, purple cape
+                  cloth: Tone(0x2fb7a4, 0x1b7a6c, 0xb5f3e8), cape: Tone(0x8f5bd6, 0x5a2e9e, 0xd9c2ff)),
+        GearTones(metal: Tone(0xffd23f, 0xc98a14, 0xfff3b0), trim: Tone(0xe07b39, 0x9c4a1a, 0xffc99a), wood: wood,   // gold, pink scarf, blue cape
+                  cloth: Tone(0xe24a8d, 0x9c2060, 0xffb3d6), cape: Tone(0x3a5fd0, 0x1f3a96, 0xb7c6ff)),
+    ]
 }
 
 /// Everything that changes from world to world: wall, board slab, torch flame. The colours are

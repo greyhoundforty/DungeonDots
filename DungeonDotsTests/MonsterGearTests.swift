@@ -78,3 +78,71 @@ final class MonsterGearTests: XCTestCase {
         }
     }
 }
+
+// MARK: - Colour variants per lap (dd-gee)
+
+final class GearVariantTests: XCTestCase {
+    private func variant(_ room: Int) -> Int {
+        MonsterGear.variant(forRoom: room, bossEvery: GameRules.bossEvery, monsterCount: MonsterSpec.all.count)
+    }
+
+    func testTheVariantCountMatchesThePalette() {
+        XCTAssertEqual(MonsterGear.variantCount, Palette.gearTones.count)
+    }
+
+    func testEachLapThroughTheOutfitsWearsTheNextColours() {
+        // sections 2, 3, 4 (rooms 9-20) are the first lap, 5-7 (21-32) the second, 8-10 (33-44) the third
+        for room in 9...20 { XCTAssertEqual(variant(room), 0, "room \(room): steel") }
+        for room in 21...32 { XCTAssertEqual(variant(room), 1, "room \(room): bronze") }
+        for room in 33...44 { XCTAssertEqual(variant(room), 2, "room \(room): gold") }
+        for room in 45...56 { XCTAssertEqual(variant(room), 0, "room \(room): round again") }
+    }
+
+    func testRoomsWithoutGearAreVariantZeroAndTheWholeSectionAgrees() {
+        for room in 1...8 { XCTAssertEqual(variant(room), 0) }
+        XCTAssertEqual(variant(21), variant(24), "the boss at the end of a section wears its section's colours")
+        XCTAssertNotEqual(variant(20), variant(21), "the colours change when a new lap starts")
+    }
+
+    func testForRoomHandsTheVariantToTheSpecAndTheRosterStaysSteel() {
+        XCTAssertEqual(MonsterSpec.forRoom(9, bossEvery: 4).gearVariant, 0)
+        XCTAssertEqual(MonsterSpec.forRoom(21, bossEvery: 4).gearVariant, 1)
+        XCTAssertEqual(MonsterSpec.forRoom(36, bossEvery: 4).gearVariant, 2)       // a boss room in the gold lap
+        XCTAssertTrue(MonsterSpec.all.allSatisfy { $0.gearVariant == 0 })
+    }
+
+    func testTheSameMonsterInTheSameOutfitEarnsTheSameStickerInEveryLap() {
+        // Gloop in outfit 0 comes round at room 9 (steel) and again at room 33 (gold): only the colours differ, so the sticker is the same
+        let steel = MonsterSpec.forRoom(9, bossEvery: 4), gold = MonsterSpec.forRoom(33, bossEvery: 4)
+        XCTAssertEqual(steel.name, "Gloop"); XCTAssertEqual(gold.name, "Gloop")
+        XCTAssertEqual(steel.gear, gold.gear)
+        XCTAssertNotEqual(steel.gearVariant, gold.gearVariant)
+        XCTAssertNotNil(StickerBook.outfitSticker(for: steel))
+        XCTAssertEqual(StickerBook.outfitSticker(for: steel), StickerBook.outfitSticker(for: gold))
+    }
+
+    func testEveryVariantDrawsEveryPieceOnEveryMonsterWithDistinctPartNames() {
+        var partVariants: [String: Int] = [:]
+        for variant in 0..<MonsterGear.variantCount {
+            for var spec in MonsterSpec.all {
+                spec.gear = GearPiece.allCases
+                spec.gearVariant = variant
+                for piece in GearPiece.allCases {
+                    let g = GearArt.draw(piece, for: spec)
+                    XCTAssertGreaterThan(g.texture.size().width, 0)
+                    XCTAssertTrue(g.part.hasSuffix(".v\(variant)"), "the part name carries the variant: \(g.part)")
+                    if let seen = partVariants[g.part] { XCTAssertEqual(seen, variant) }
+                    partVariants[g.part] = variant
+                }
+                for style in MonsterStyle.allCases {
+                    XCTAssertGreaterThan(MonsterNode(spec: spec, style: style).calculateAccumulatedFrame().width, 0)
+                }
+            }
+        }
+    }
+
+    func testPixelPaletteHasEveryVariantsColours() {
+        // 2 base colours + 5 tones x 3 shades x variants
+        XCTAssertEqual(PixelArt.gearPalette.count, 2 + 15 * MonsterGear.variantCount)
+    }
+}

@@ -123,6 +123,11 @@ Off by default and switched on by a parent, because it bends design rule 1 (no t
   was toned down after a test showed it would scramble more than half its turns. Checked on the simulator that the `DD_TRICK` debug switch still forces the cue. Not checked: how the four
   fights feel over a whole boss fight on the iPad.
 
+- [x] **Gear colour variants per lap** (`dd-gee`): each lap through the three outfits wears the next colour set (`Palette.gearTones`, `MonsterGear.variant`): steel for rooms 9-20,
+  bronze (teal scarf, purple cape, silver trim) for 21-32, gold (pink scarf, blue cape, orange trim) for 33-44, then round again. Only colours change, so outfit stickers stay
+  the same and are always drawn in steel. Looked at four monsters x three outfits x three colour sets in cel (a throwaway contact sheet). Not checked: pixel and voxel in the new
+  colours (the pixel palette includes them and a test builds every combination), the real iPad, a purple cape against Batty (low contrast, but the ink outline separates it).
+
 ## Layout and UI tests
 
 - [x] **Settings card on short screens** (`dd-6wg`): in iPad mini landscape (744 pt tall) the card was 742 pt tall and ran 20 pt off the bottom of

@@ -29,6 +29,17 @@ enum MonsterGear {
         [.helmet, .cape, .scarf],       // "hero"
     ]
 
+    /// How many colour sets there are (`Palette.gearTones`: steel, bronze, gold). Each lap through all the outfits wears the next one.
+    static let variantCount = 3
+
+    /// Which colour set a room's gear wears: the first lap through the outfits is steel, the next bronze, then gold, then round again.
+    /// (A lap is one go through every outfit, `outfits.count` sections.) Rooms with no gear answer 0.
+    static func variant(forRoom room: Int, bossEvery: Int, monsterCount: Int) -> Int {
+        let s = section(forRoom: room, bossEvery: bossEvery) - firstGearSection(monsterCount: monsterCount, bossEvery: bossEvery)
+        guard s >= 0 else { return 0 }
+        return (s / outfits.count) % variantCount
+    }
+
     /// What each outfit is called (the sticker book reads this aloud for VoiceOver; the game never shows it as text).
     static let outfitNames = ["guard", "rogue", "hero"]
 

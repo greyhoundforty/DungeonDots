@@ -55,11 +55,13 @@ enum GearArt {
     static func draw(_ piece: GearPiece, for spec: MonsterSpec) -> GearDraw {
         func at(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: x * S, y: -y * S) }    // design y-down -> node y-up
         let shape = String(describing: spec.shape)
+        let v = spec.gearVariant % Palette.gearTones.count      // which lap's colours (the cache key and part name carry it)
+        let tones = Palette.gearTones[v]
         switch piece {
         case .helmet:
             let f = helmetFit(spec)
             let cy = (f.apex + f.band) / 2
-            let part = "gear.helmet.\(shape).\(spec.eyes)"
+            let part = "gear.helmet.\(shape).\(spec.eyes).v\(v)"
             let tex = make(part, CGSize(width: S * 2.4, height: S * 1.0), centre: cy) { g in
                 // the steel cap follows the dome, with a flat-ish brim along the band
                 let cap = Art.shape(S) { p in
@@ -69,10 +71,10 @@ enum GearArt {
                     p.quad(0, f.band + 0.09, -f.halfW, f.band)
                     p.close()
                 }
-                Art.cel(g, cap, Palette.steel, r: S * 0.5, highlight: CGPoint(x: -0.4, y: -0.5), rim: true)
+                Art.cel(g, cap, tones.metal, r: S * 0.5, highlight: CGPoint(x: -0.4, y: -0.5), rim: true)
                 // a gold rim round the bottom edge, with two rivets
                 Art.cel(g, Art.roundRect((-f.halfW - 0.04) * S, (f.band - 0.07) * S, (f.halfW * 2 + 0.08) * S, 0.15 * S, 0.07 * S),
-                        Palette.gold, r: S * 0.25, highlight: CGPoint(x: -0.5, y: -0.2), line: 0.2)
+                        tones.trim, r: S * 0.25, highlight: CGPoint(x: -0.5, y: -0.2), line: 0.2)
                 g.setFillColor(Palette.ink.cgColor)
                 for rx: CGFloat in [-0.5, 0.5] { g.fillEllipse(in: CGRect(x: (rx * f.halfW - 0.03) * S, y: (f.band + 0.0) * S, width: 0.06 * S, height: 0.06 * S)) }
             }
@@ -80,18 +82,18 @@ enum GearArt {
 
         case .scarf:
             let w = scarfHalfW(spec)
-            let part = "gear.scarf.\(shape)"
+            let part = "gear.scarf.\(shape).v\(v)"
             let tex = make(part, CGSize(width: S * 2.4, height: S * 1.3), centre: 0.7) { g in
                 // the tail first (so the band sits over its top), then the band round the "neck"
                 Art.cel(g, Art.poly(S, [(0.28, 0.6), (0.62, 0.62), (0.68, 1.06), (0.5, 0.97), (0.38, 1.08)]),
-                        Palette.scarf, r: S * 0.3, highlight: CGPoint(x: -0.3, y: -0.4), line: 0.2)
+                        tones.cloth, r: S * 0.3, highlight: CGPoint(x: -0.3, y: -0.4), line: 0.2)
                 Art.cel(g, Art.roundRect(-w * S, 0.43 * S, w * 2 * S, 0.22 * S, 0.11 * S),
-                        Palette.scarf, r: S * 0.35, highlight: CGPoint(x: -0.4, y: -0.3), line: 0.17)
+                        tones.cloth, r: S * 0.35, highlight: CGPoint(x: -0.4, y: -0.3), line: 0.17)
             }
             return GearDraw(texture: tex, part: part, position: at(0, 0.7), rotation: 0, behind: false)
 
         case .cape:
-            let part = "gear.cape"
+            let part = "gear.cape.v\(v)"
             let tex = make(part, CGSize(width: S * 3.0, height: S * 2.6), centre: 0.4) { g in
                 // tied at the shoulders (hidden behind the body), flaring out to a scalloped hem that peeks out at the sides and bottom
                 let cape = Art.shape(S) { p in
@@ -104,28 +106,28 @@ enum GearArt {
                     p.curve(1.2, 0.7, 0.9, 0.2, 0.6, -0.2)
                     p.close()
                 }
-                Art.cel(g, cape, Palette.cape, r: S * 0.8, highlight: CGPoint(x: -0.4, y: -0.2), line: 0.1)
+                Art.cel(g, cape, tones.cape, r: S * 0.8, highlight: CGPoint(x: -0.4, y: -0.2), line: 0.1)
             }
             return GearDraw(texture: tex, part: part, position: at(0, 0.4), rotation: 0, behind: true)
 
         case .shield:
-            let part = "gear.shield"
+            let part = "gear.shield.v\(v)"
             let tex = make(part, CGSize(width: S * 1.1, height: S * 1.1), centre: 0) { g in
-                Art.cel(g, Art.ellipse(0, 0, 0.36 * S, 0.36 * S), Palette.steel, r: S * 0.36, line: 0.16)      // steel rim
-                Art.cel(g, Art.ellipse(0, 0, 0.26 * S, 0.26 * S), Palette.wood, r: S * 0.26, line: 0.12)       // wooden face
-                Art.cel(g, Art.ellipse(0, 0, 0.09 * S, 0.09 * S), Palette.gold, r: S * 0.1, line: 0.25)        // gold boss
+                Art.cel(g, Art.ellipse(0, 0, 0.36 * S, 0.36 * S), tones.metal, r: S * 0.36, line: 0.16)      // steel rim
+                Art.cel(g, Art.ellipse(0, 0, 0.26 * S, 0.26 * S), tones.wood, r: S * 0.26, line: 0.12)       // wooden face
+                Art.cel(g, Art.ellipse(0, 0, 0.09 * S, 0.09 * S), tones.trim, r: S * 0.1, line: 0.25)        // gold boss
             }
             return GearDraw(texture: tex, part: part, position: at(-1.02, 0.34), rotation: 0, behind: false)
 
         case .sword:
-            let part = "gear.sword"
+            let part = "gear.sword.v\(v)"
             let tex = make(part, CGSize(width: S * 0.9, height: S * 1.9), centre: -0.375) { g in
                 // pommel and grip, then the gold cross-guard, then the blade (so the guard sits over the blade's foot)
-                Art.cel(g, Art.ellipse(0, 0.33 * S, 0.075 * S, 0.075 * S), Palette.gold, r: S * 0.1, line: 0.3)
-                Art.cel(g, Art.roundRect(-0.05 * S, -0.02 * S, 0.1 * S, 0.32 * S, 0.03 * S), Palette.wood, r: S * 0.15, line: 0.3)
+                Art.cel(g, Art.ellipse(0, 0.33 * S, 0.075 * S, 0.075 * S), tones.trim, r: S * 0.1, line: 0.3)
+                Art.cel(g, Art.roundRect(-0.05 * S, -0.02 * S, 0.1 * S, 0.32 * S, 0.03 * S), tones.wood, r: S * 0.15, line: 0.3)
                 Art.cel(g, Art.poly(S, [(-0.07, -0.08), (0.07, -0.08), (0.065, -0.92), (0, -1.1), (-0.065, -0.92)]),
-                        Palette.steel, r: S * 0.22, highlight: CGPoint(x: -0.2, y: -0.2), line: 0.2)
-                Art.cel(g, Art.roundRect(-0.2 * S, -0.12 * S, 0.4 * S, 0.1 * S, 0.04 * S), Palette.gold, r: S * 0.15, line: 0.25)
+                        tones.metal, r: S * 0.22, highlight: CGPoint(x: -0.2, y: -0.2), line: 0.2)
+                Art.cel(g, Art.roundRect(-0.2 * S, -0.12 * S, 0.4 * S, 0.1 * S, 0.04 * S), tones.trim, r: S * 0.15, line: 0.25)
             }
             return GearDraw(texture: tex, part: part, position: at(1.04, 0.42), rotation: -0.22, behind: false)
         }
