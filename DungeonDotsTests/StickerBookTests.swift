@@ -9,7 +9,7 @@ final class StickerBookTests: XCTestCase {
         XCTAssertEqual(StickerBook.itemCount, Palette.items.count)
         XCTAssertEqual(StickerBook.monsterCount, MonsterSpec.all.count)
         XCTAssertEqual(StickerBook.baseTotal, 11, "the original book never changes size, so old saves still line up")
-        XCTAssertEqual(StickerBook.total, 11 + 6 * 3)
+        XCTAssertEqual(StickerBook.total, 11 + 6 * 3 + 1)
     }
 
     func testChestNeverDropsADuplicateUntilTheBaseBookIsFull() {
@@ -50,7 +50,7 @@ final class StickerBookTests: XCTestCase {
             for o in 0..<StickerBook.outfitCount {
                 let id = StickerBook.outfitID(monster: m, outfit: o)
                 XCTAssertTrue(ids.insert(id).inserted)
-                XCTAssertTrue((StickerBook.baseTotal..<StickerBook.total).contains(id))
+                XCTAssertTrue((StickerBook.baseTotal..<StickerBook.moonID).contains(id))
                 let parts = StickerBook.outfitParts(of: id)
                 XCTAssertEqual(parts?.monster, m)
                 XCTAssertEqual(parts?.outfit, o)
@@ -92,7 +92,7 @@ final class StickerBookTests: XCTestCase {
         for room in 9...32 where room % GameRules.bossEvery != 0 {
             book.award(beating: MonsterSpec.forRoom(room, bossEvery: GameRules.bossEvery))
         }
-        for id in StickerBook.baseTotal..<StickerBook.total { XCTAssertTrue(book.has(id), "outfit sticker \(id) is reachable") }
+        for id in StickerBook.baseTotal..<StickerBook.moonID { XCTAssertTrue(book.has(id), "outfit sticker \(id) is reachable") }
     }
 
     func testTheGearStickerPicturesAllDraw() {

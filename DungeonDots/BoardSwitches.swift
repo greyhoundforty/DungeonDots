@@ -35,7 +35,7 @@ struct BoardSwitches: Equatable {
 
 /// One square of a board's little picture in settings. A picture, not text, so it needs no reading.
 enum BoardPreviewCell: Equatable {
-    case treasure(Int)   // 0-4, the same numbers as `Palette.items`
+    case treasure(Int)   // 0-5, the same numbers as `Palette.items`
     case rubble
     case bomb
     case key
