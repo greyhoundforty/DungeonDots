@@ -7,6 +7,9 @@ Each item shows its bead ID (`dd-…`). If this file and `bd` disagree, trust `b
 the history, in the order it was planned. Ideas for what to do next are at the bottom (none are beads yet: `bd create` one
 before starting).
 
+- [x] `dd-4ep` Give each light boss ten rotating, mirrored puzzles with a required detour. In 200 seeds per room, shortest-path wins fell from 170 to 0 in room 8 and 155 to 0 in room 16.
+- [x] `dd-4a9` Offer an optional move limit from room 13 with a shared meter and free retries.
+
 Ordered by priority. Each item has a short "done when" so it's clear when to tick it off.
 Keep `AGENTS.md` design rules in mind: no fail state, no reading required, never stuck.
 

@@ -26,6 +26,7 @@ final class LightLayer: SKNode {
     private var glows: [[SKSpriteNode]] = []
 
     // Touch + hint state
+    private var drewStep = false
     private var drawing: Int?                  // pair being drawn right now
     private var pointer = CGPoint.zero
     private var idle: TimeInterval = 0
@@ -47,6 +48,7 @@ final class LightLayer: SKNode {
     /// Start a new puzzle: build a line and two gems for every pair.
     func configure(_ p: FlowPuzzle) {
         puzzle = p
+        drewStep = false
         drawing = nil
         hintPair = nil
         idle = 0
@@ -143,6 +145,7 @@ final class LightLayer: SKNode {
     }
 
     func touchDown(_ p: CGPoint) {
+        drewStep = false
         pointer = p
         idle = 0
         clearHint()
@@ -171,6 +174,7 @@ final class LightLayer: SKNode {
         let before = puzzle.paths.map { $0.count }
         let move = puzzle.extend(i, to: cell)
         guard move != .rejected else { return }
+        drewStep = true
 
         switch move {
         case .extended: Synth.shared.note(puzzle.paths[i].count - 1); Haptics.tick()
@@ -191,7 +195,14 @@ final class LightLayer: SKNode {
         }
     }
 
-    func touchUp() { drawing = nil }      // whatever is drawn stays drawn: lifting a finger is never a mistake
+    /// Charge one stroke, regardless of length. A tap, a miss or a finger
+    /// that never left the light is free. Lifting keeps the trail in place.
+    @discardableResult
+    func touchUp() -> Bool {
+        drawing = nil
+        defer { drewStep = false }
+        return drewStep
+    }
 
     /// Both lights of a finished pair hop and flare
     private func celebrate(_ i: Int) {

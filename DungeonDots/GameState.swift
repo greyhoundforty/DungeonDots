@@ -8,7 +8,7 @@ import Observation
 
 @Observable
 final class GameState {
-    enum Screen: Equatable { case start, playing, won }
+    enum Screen: Equatable { case start, playing, retry, won }
 
     var screen: Screen = .start
 
@@ -88,6 +88,16 @@ final class GameState {
     var showBook = false
 
     /// The parent settings card (opened by long-pressing the sound button)
+    var moveLimitEnabled = MoveLimit.enabled() {
+        didSet {
+            UserDefaults.standard.set(moveLimitEnabled, forKey: MoveLimit.key)
+            // A parent can take the limit off without losing the current board.
+            if !moveLimitEnabled && screen == .retry { screen = .playing }
+        }
+    }
+    var movesUsed = 0
+    var moveLimit: MoveLimit? { MoveLimit(enabled: moveLimitEnabled, room: level, moves: movesUsed) }
+
     var showSettings = false
 
     // Top title ("Room 3 · Rocky")

@@ -138,7 +138,11 @@ final class GameScene: SKScene {
     private var maxHp = 10
     private var shownHp: CGFloat = 10          // health bar slides toward hp smoothly
     private var won = false
-    private var moves = 0 { didSet { saveDirty = true } }
+    private var moves = 0 { didSet { saveDirty = true; state.movesUsed = moves } }
+
+    /// Input closes immediately, but a key chest or the last beam can still win.
+    private var outOfMoves: Bool { state.moveLimit?.left == 0 }
+    private var awaitingDamage: Bool { fxLayer.childNode(withName: "pendingDamage") != nil }
     /// Something changed since the room was last saved (see `saveRoomIfNeeded`)
     private var saveDirty = false
     /// The opt-in idle healing for this room (see `Recovery`). Rebuilt for every room; only ticks when a parent switched it on.
@@ -361,7 +365,8 @@ final class GameScene: SKScene {
 
     /// `resume`: pick up the half-played room saved by `saveRoomIfNeeded` (same room only). Anything else
     /// (the map door, jumping rooms in settings) is a fresh start and forgets the old save.
-    func startLevel(intro: Bool = true, resume: Bool = false) {
+    func startLevel(intro: Bool = true, resume: Bool = false, retry: Bool = false) {
+        removeAction(forKey: "bossTurn")
         let room = state.level
         colors = room == 1 ? 3 : (room < 4 ? 4 : 5)     // room 1 is extra easy: only 3 treasure types
         spec = MonsterSpec.forRoom(room, bossEvery: bossEvery)
@@ -383,7 +388,13 @@ final class GameScene: SKScene {
             // Every second boss is beaten with the light puzzle instead: one beam per connected pair
             let pairs = FlowPuzzle.pairCount(forRoom: room)
             var rng = SystemRandomNumberGenerator()
-            lightLayer.configure(FlowPuzzle.generate(n: FlowPuzzle.gridSize, pairs: pairs, tier: FlowPuzzle.tier(forRoom: room), using: &rng))
+            // On retry keep the same lights so the child can use what they learned.
+            if retry {
+                let previous = lightLayer.puzzle
+                lightLayer.configure(FlowPuzzle(n: previous.n, pairs: previous.pairs, solution: previous.solution))
+            } else {
+                lightLayer.configure(FlowPuzzle.generate(n: FlowPuzzle.gridSize, pairs: pairs, tier: FlowPuzzle.tier(forRoom: room), using: &rng))
+            }
             bolts = FlowPuzzle.split(maxHp, into: pairs)
         } else {
             lightLayer.configure(FlowPuzzle(n: FlowPuzzle.gridSize, pairs: [], solution: []))
@@ -428,6 +439,10 @@ final class GameScene: SKScene {
         monsterLayer.addChild(m)
         monster = m
         #if DEBUG
+        // UI tests can exercise the last move without spending a whole room.
+        if !retry, let total = state.moveLimit?.total, ProcessInfo.processInfo.environment["DD_LAST_MOVE"] == "1" {
+            moves = total - 1
+        }
         // Debug only: launch with DD_HP=0.45 to start the room already damaged to 45% health, so the
         // bandage / worried / dizzy stages can be checked without playing (see `simctl launch`).
         if let raw = ProcessInfo.processInfo.environment["DD_HP"], let f = Double(raw) {
@@ -533,7 +548,6 @@ final class GameScene: SKScene {
 
         shownHp += (CGFloat(hp) - shownHp) * min(1, CGFloat(dt) * 10)
         updateHearts()
-        saveRoomIfNeeded()
 
         // Hint: after a few quiet seconds, two matching dots start hopping
         if lightMode, state.screen == .playing, !won { lightLayer.tick(dt) }
@@ -544,10 +558,21 @@ final class GameScene: SKScene {
         }
 
         // A key that has dropped onto the bottom row (and everything has landed) opens a bonus chest
-        if !won, !dragging, state.screen == .playing, settled, let opened = board.collectKeys() {
+        if !lightMode, !won, !dragging, state.screen == .playing, settled, let opened = board.collectKeys() {
             openBonusChest(opened)
         }
 
+        // Check after opening keys: their coins count even on the last turn.
+        // Saving earlier could strand a resumed room with zero moves mid-flight.
+        if !awaitingDamage {
+            saveRoomIfNeeded()
+            if outOfMoves, !won, state.screen == .playing, !state.showSettings,
+               !dragging, (lightMode || settled), !saveDirty || lightMode {
+                state.screen = .retry
+                Synth.shared.note(2)
+                Haptics.tick()
+            }
+        }
         monster?.look(at: pointer)
     }
 
@@ -633,6 +658,7 @@ final class GameScene: SKScene {
     }
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        guard !outOfMoves, !state.showSettings else { return }
         guard let t = touches.first else { return }
         pointer = t.location(in: world)
         idle = 0
@@ -661,7 +687,7 @@ final class GameScene: SKScene {
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
         guard let t = touches.first else { return }
         if lightMode {
-            if state.screen == .playing, !won { lightLayer.touchMoved(t.location(in: world)) }
+            if state.screen == .playing, !won, !outOfMoves { lightLayer.touchMoved(t.location(in: world)) }
             pointer = t.location(in: world)
             return
         }
@@ -695,12 +721,18 @@ final class GameScene: SKScene {
     }
 
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
-        if lightMode { lightLayer.touchUp(); return }
+        if lightMode {
+            if lightLayer.touchUp(), !won, state.screen == .playing { moves += 1 }
+            return
+        }
         release()
     }
 
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
-        if lightMode { lightLayer.touchUp(); return }
+        if lightMode {
+            if lightLayer.touchUp(), !won, state.screen == .playing { moves += 1 }
+            return
+        }
         for cell in path { dot(cell).node.setScale(1) }
         path = []; loop = false; dragging = false
         updateLine()
@@ -745,9 +777,9 @@ final class GameScene: SKScene {
         // early enough that the cue can go up after the move after this one.
         if spec.boss && moves % stompEvery == 1 { rollNextTrick() }
         updateTell()
-        if spec.boss && moves % stompEvery == 0 {
+        if spec.boss && !outOfMoves && moves % stompEvery == 0 {
             anticipate()                            // the last moments of the warning, then the boss acts
-            run(.sequence([.wait(forDuration: 0.7), .run { [weak self] in self?.stomp() }]))
+            run(.sequence([.wait(forDuration: 0.7), .run { [weak self] in self?.stomp() }]), withKey: "bossTurn")
         }
     }
 
@@ -844,6 +876,7 @@ final class GameScene: SKScene {
         chest.position = spot
         chest.zPosition = 8
         chest.setScale(0.01)
+        chest.name = "pendingDamage"
         fxLayer.addChild(chest)
         let full = cs * 1.3 / MonsterArt.S
         let pop = SKAction.scale(to: full, duration: 0.3)
@@ -875,6 +908,7 @@ final class GameScene: SKScene {
         s.size = CGSize(width: dotSize, height: dotSize)
         s.position = start
         s.zPosition = 5
+        s.name = "pendingDamage"
         fxLayer.addChild(s)
         let end = CGPoint(x: mx, y: my)
         let control = CGPoint(x: (start.x + end.x) / 2 + (start.x < end.x ? -80 : 80), y: max(start.y, end.y) + 60)
@@ -917,6 +951,7 @@ final class GameScene: SKScene {
         let core = SKSpriteNode(texture: Art.itemTextures[lightLayer.puzzle.pairs[pair].color])
         core.size = CGSize(width: cs * 0.8, height: cs * 0.8)
         orb.addChild(core)
+        orb.name = "pendingDamage"
         fxLayer.addChild(orb)
         let end = CGPoint(x: mx, y: my)
         let control = CGPoint(x: (start.x + end.x) / 2 + (start.x < end.x ? -60 : 60), y: max(start.y, end.y) + 50)

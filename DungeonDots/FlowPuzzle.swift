@@ -125,7 +125,10 @@ struct FlowPuzzle {
 
     /// The next pair to nudge the player towards, with a route that works from scratch.
     func hint() -> (pair: Int, route: [Cell])? {
-        guard let i = pairs.indices.first(where: { !isConnected($0) }) else { return nil }
+        // Cutting a completed line never takes its beam back. Guide the child
+        // to a fresh beam first, even when a previous route has been cut.
+        let open = pairs.indices.filter { !isConnected($0) }
+        guard let i = open.first(where: { !rewarded.contains($0) }) ?? open.first else { return nil }
         return (i, solution[i])
     }
 
@@ -264,6 +267,81 @@ struct FlowPuzzle {
 
     // MARK: - Generator
 
+    /// The three game tiers have ten interlocking layouts each. These were
+    /// built by splitting walks across the grid, removing loops and keeping
+    /// only boards that require a detour even when shortest paths tie.
+    /// Each list traces a hint in reading order coordinates (top row 0...5,
+    /// second row 6...11, etc.). The first and last cells are the two lights.
+    /// Keeping the routes lets us verify every layout in tests instead of
+    /// searching for a rare puzzle while a child waits for the room to load.
+    static let detours: [[[Int]]] = [
+        // Room 8
+        [[33, 27, 21, 15], [16, 10, 9, 8, 14, 20, 19, 18, 12], [13, 7, 1, 2, 3, 4, 5, 11, 17], [23, 29, 35, 34]],
+        [[8, 2, 3, 4], [5, 11, 17, 23, 29, 35, 34, 33, 32, 31, 25, 19], [18, 12, 13, 14, 20, 26, 27, 28, 22], [16, 15, 21]],
+        [[26, 25, 19, 13, 14, 15, 9, 3, 2], [8, 7, 6, 12, 18, 24, 30, 31, 32, 33], [27, 28, 34], [35, 29, 23, 22, 21, 20]],
+        [[33, 32, 31, 30, 24, 18], [12, 6, 0, 1, 2, 3, 4, 5, 11, 17, 16, 22], [23, 29, 28, 27, 21, 15, 14, 13, 19], [25, 26, 20]],
+        [[21, 15, 9], [10, 16, 22, 28, 27, 26, 20, 19, 18, 12, 6], [0, 1, 2, 3, 4, 5, 11, 17, 23, 29, 35, 34, 33], [32, 31, 25]],
+        [[6, 0, 1], [2, 3, 4, 5, 11, 17, 23, 29, 35, 34, 33, 27], [21, 20, 26, 32, 31, 30, 24], [25, 19, 13, 14, 15, 16, 22, 28]],
+        [[30, 31, 32, 33, 34, 35, 29, 23, 17, 16, 10], [11, 5, 4, 3, 9, 15, 21], [22, 28, 27, 26, 25, 24, 18, 12, 6, 0, 1], [7, 8, 2]],
+        [[13, 14, 20], [19, 25, 26, 27, 21, 15, 9, 8, 7, 1], [0, 6, 12, 18, 24, 30, 31, 32, 33, 34, 28, 22, 16], [10, 11, 17, 23, 29, 35]],
+        [[4, 5, 11, 17, 23, 29, 35, 34, 33, 32, 31, 30], [24, 18, 12, 6, 7, 8, 2], [3, 9, 15, 14, 13, 19, 25, 26, 27, 28], [22, 21, 20]],
+        [[4, 5, 11, 17, 23, 29, 35, 34, 33], [32, 31, 30, 24, 18, 12, 13], [19, 20, 14, 8, 7, 6, 0], [1, 2, 3, 9, 15, 21, 27, 26, 25]],
+        // Room 16
+        [[14, 15, 16, 22, 28, 34, 33, 32], [26, 25, 24, 18, 12, 6, 0, 1], [2, 3, 4], [5, 11, 10], [9, 8, 7, 13, 19, 20, 21, 27]],
+        [[12, 6, 0, 1, 2, 3, 4, 10, 16], [17, 23, 22, 21, 15, 9, 8, 7, 13], [14, 20, 19, 18], [24, 30, 31, 32], [33, 34, 35, 29]],
+        [[15, 9, 8], [7, 13, 14, 20, 21, 22, 16, 10, 11], [5, 4, 3, 2, 1, 0, 6, 12, 18, 24, 30, 31], [32, 26, 27, 28, 29], [35, 34, 33]],
+        [[25, 26, 32, 33, 34, 35, 29, 23, 17, 11], [5, 4, 3, 2, 1], [0, 6, 12], [13, 14, 15, 16, 22, 28, 27], [21, 20, 19, 18, 24, 30, 31]],
+        [[27, 21, 20], [26, 25, 19, 13, 14, 15, 16, 17, 23], [29, 35, 34, 33, 32, 31, 30, 24, 18, 12], [6, 0, 1, 2, 3], [4, 10, 9, 8, 7]],
+        [[25, 26, 32, 33, 34, 35, 29, 23, 17, 11, 5, 4], [3, 2, 1], [0, 6, 12], [13, 14, 15], [9, 10, 16, 22, 21, 20, 19, 18, 24, 30, 31]],
+        [[28, 22, 16, 15, 14, 13, 12, 18, 24], [30, 31, 32, 26], [25, 19, 20, 21, 27, 33, 34, 35, 29, 23, 17, 11, 5], [4, 3, 2], [1, 7, 8]],
+        [[32, 26, 25], [31, 30, 24, 18], [19, 20, 21], [27, 28, 22, 16, 15, 14, 13, 12, 6, 0, 1], [7, 8, 9, 10, 11, 17, 23, 29, 35, 34, 33]],
+        [[7, 8, 2, 3, 4, 5, 11, 17, 23, 29, 28, 27], [33, 32, 31], [30, 24, 25], [26, 20, 21, 22, 16, 10, 9], [15, 14, 13, 12, 6, 0, 1]],
+        [[18, 12, 13, 14, 20, 26, 27, 28, 22], [21, 15, 16], [10, 9, 8], [7, 1, 2, 3, 4, 5, 11, 17, 23], [29, 35, 34, 33, 32, 31, 25, 19]],
+        // Room 24 onward
+        [[20, 14, 15], [16, 10, 9, 8, 7, 13, 19, 25, 31], [30, 24, 18, 12, 6, 0, 1], [2, 3, 4, 5, 11, 17, 23, 22, 21, 27, 33, 34], [35, 29, 28]],
+        [[31, 30, 24, 18, 12, 6, 7, 8], [2, 3, 9, 15, 14, 13, 19, 25, 26, 32], [33, 27, 28], [34, 35, 29, 23, 17, 11], [5, 4, 10, 16, 22, 21, 20]],
+        [[16, 10, 9], [15, 21, 27, 33, 34, 35, 29], [28, 22, 23, 17, 11, 5, 4, 3, 2, 8, 7], [1, 0, 6, 12, 13, 19, 25], [26, 32, 31, 30, 24, 18]],
+        [[14, 20, 19], [13, 7, 8, 9, 15, 21, 27, 26, 25, 31], [32, 33, 34, 35], [29, 28, 22], [23, 17, 11, 5, 4, 3, 2, 1, 0, 6, 12, 18, 24, 30]],
+        [[6, 0, 1, 2, 8, 14, 20], [19, 25, 26, 27, 28, 22, 16, 10], [9, 3, 4, 5], [11, 17, 23], [29, 35, 34, 33, 32, 31, 30, 24, 18, 12, 13, 7]],
+        [[0, 6, 12, 18, 19, 20, 14, 8, 9, 10, 16], [15, 21, 27, 26, 25, 24, 30], [31, 32, 33, 34, 28], [22, 23, 17], [11, 5, 4, 3, 2, 1, 7, 13]],
+        [[2, 3, 4, 5], [11, 10, 9, 8, 7, 6, 12, 18, 19, 25], [24, 30, 31, 32, 26, 20, 21], [22, 28, 27], [33, 34, 35, 29, 23, 17, 16, 15, 14, 13]],
+        [[35, 29, 23, 17, 11, 5, 4, 3, 9, 15, 14, 20], [21, 27, 26, 25, 19, 13, 7], [8, 2, 1], [0, 6, 12], [18, 24, 30, 31, 32, 33, 34, 28, 22]],
+        [[32, 33, 34, 35, 29], [28, 27, 26], [25, 24, 18, 12, 6, 0, 1, 2, 8, 14, 15, 16, 10], [9, 3, 4, 5], [11, 17, 23, 22, 21, 20, 19, 13, 7]],
+        [[34, 35, 29, 23, 22, 21, 20], [26, 25, 19, 13, 7, 8, 9, 10, 16], [17, 11, 5, 4, 3], [2, 1, 0], [6, 12, 18, 24, 30, 31, 32, 33, 27, 28]],
+    ]
+
+    /// Reflect and rotate the entire puzzle together. These eight symmetries
+    /// preserve adjacency, the answer and the need to leave room for a twin.
+    static func orient(_ layout: [[Int]], symmetry: Int) -> [[Cell]] {
+        let last = gridSize - 1
+        return layout.map { route in
+            route.map { index in
+                var x = index % gridSize, y = index / gridSize
+                if symmetry & 1 != 0 { swap(&x, &y) }
+                if symmetry & 2 != 0 { x = last - x }
+                if symmetry & 4 != 0 { y = last - y }
+                return Cell(c: x, r: y)
+            }
+        }
+    }
+
+    /// Pick a different arrangement of lights and colours on each visit.
+    /// Other board sizes and custom tiers still use the general walk generator.
+    private static func interlocking<G: RandomNumberGenerator>(pairs k: Int, tier: Tier, colours: [Int],
+                                                               using rng: inout G) -> FlowPuzzle? {
+        let choices = detours.filter { layout in
+            guard layout.count == k else { return false }
+            let filled = layout.reduce(0) { $0 + $1.count }
+            let coverage = Double(filled) / Double(gridSize * gridSize)
+            return coverage >= tier.coverage && (k == 4 || tier.coverage >= 0.9 || coverage < 0.9)
+        }
+        guard let layout = choices.randomElement(using: &rng) else { return nil }
+        var routes = orient(layout, symmetry: Int.random(in: 0..<8, using: &rng))
+        routes.shuffle(using: &rng)
+        let lights = zip(colours, routes).map { FlowPair(color: $0, a: $1.first!, b: $1.last!) }
+        return FlowPuzzle(n: gridSize, pairs: lights, solution: routes)
+    }
+
     /// Make a puzzle that is solvable BY CONSTRUCTION: lay random non-touching walks first, then
     /// put a light on each end. (The walks are the stored `solution`.) A tougher `tier` makes the walks long enough
     /// to fill the grid and throws away boards that are too easy; if every try fails, it falls back to straight
@@ -271,6 +349,10 @@ struct FlowPuzzle {
     static func generate<G: RandomNumberGenerator>(n: Int, pairs k: Int, tier: Tier = .easy, using rng: inout G) -> FlowPuzzle {
         precondition(k >= 1 && k <= min(5, n), "need 1...min(5, n) pairs")
         let colours = Array(0..<5).shuffled(using: &rng)
+        if n == gridSize, tier.rejectNaive,
+           let puzzle = interlocking(pairs: k, tier: tier, colours: colours, using: &rng) {
+            return puzzle
+        }
         // each walk should be about this long for the whole solution to reach the wanted coverage
         let target = Int((tier.coverage * Double(n * n)).rounded(.up))
         let perWalk = max(3, target / k)
