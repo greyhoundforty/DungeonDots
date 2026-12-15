@@ -7,6 +7,11 @@ Each item shows its bead ID (`dd-…`). If this file and `bd` disagree, trust `b
 the history, in the order it was planned. Ideas for what to do next are at the bottom (none are beads yet: `bd create` one
 before starting).
 
+- [x] `dd-cam` Moon treasure and sticker from room 13, with editor support.
+- [x] `dd-el5` Spread out new arrivals after gravity from room 6.
+- [x] `dd-10r` Flash worn gear with the monster on impact.
+- [x] `dd-4f6` Starfall — charge a smiling star together, finish with a comet, and discover four castle skies.
+
 Ordered by priority. Each item has a short "done when" so it's clear when to tick it off.
 Keep `AGENTS.md` design rules in mind: no fail state, no reading required, never stuck.
 

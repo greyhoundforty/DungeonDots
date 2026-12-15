@@ -49,4 +49,22 @@ final class ScatterTests: XCTestCase {
             XCTAssertNotNil(b.findPair())
         }
     }
+
+    /// Discard the opening moves so we're measuring the refill rule itself.
+    func testRefillsStayLessClumped() {
+        let means = [5, 12].map { room -> Double in
+            var total = 0
+            for _ in 0..<160 {
+                let board = Board(n: 6, colors: 5, maxRocks: 8, scatter: Board.scatter(forRoom: room))
+                for move in 0..<60 {
+                    guard let pair = board.findPair() else { XCTFail("No move"); return 0 }
+                    _ = board.clear(pair)
+                    if move >= 20 { total += pairCount(board) }
+                }
+            }
+            return Double(total) / 6400
+        }
+        print("Mean neighbouring pairs in rooms 5 and 12:", means)
+        XCTAssertLessThan(means[1], means[0] * 0.94)
+    }
 }

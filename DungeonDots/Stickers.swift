@@ -2,7 +2,7 @@
 //  The sticker collection: which stickers he has found. Pure rules, no pictures (see
 //  StickerBookView for how they look). Every cleared room's chest drops one.
 //
-//  Sticker ids: 0..<itemCount are the treasures (same order as Palette.items),
+//  Sticker ids: 0..<firstPortrait are the treasures (same order as Palette.items),
 //  then one portrait per monster in MonsterSpec.all order, then (dd-l6b) one "outfit" sticker for every
 //  monster wearing every outfit (MonsterGear.outfits): `outfitID(monster:outfit:)`. The outfit stickers
 //  are EARNED, not random: beating a monster that wears an outfit gives that exact sticker (see `award(beating:)`).
@@ -11,18 +11,29 @@
 import Foundation
 
 struct StickerBook: Equatable {
-    static let itemCount = 5
+    // Save IDs are permanent. Append the moon after the outfits, but display
+    // it beside the other treasures. Never shift a child's existing portraits.
+    static let firstPortrait = 5
+    static let itemCount = 6
     static let monsterCount = 6
-    static var baseTotal: Int { itemCount + monsterCount }          // treasures + monster portraits: the original book
+    static var baseTotal: Int { firstPortrait + monsterCount }          // treasures + monster portraits: the original book
     static var outfitCount: Int { MonsterGear.outfits.count }
-    static var total: Int { baseTotal + monsterCount * outfitCount }
+    static let moonID = 29
+    static var total: Int { moonID + 1 }
+    static let displayOrder = Array(0..<firstPortrait) + [moonID] + Array(firstPortrait..<moonID)
+
+    /// Map the permanent sticker number to its picture in the treasure palette.
+    static func treasureIndex(_ id: Int) -> Int? {
+        if id == moonID { return 5 }
+        return (0..<firstPortrait).contains(id) ? id : nil
+    }
 
     /// The id of "this monster (index into MonsterSpec.all) in this outfit (index into MonsterGear.outfits)"
     static func outfitID(monster: Int, outfit: Int) -> Int { baseTotal + monster * outfitCount + outfit }
 
     /// Which monster and outfit an outfit sticker shows (nil for a treasure or a plain portrait)
     static func outfitParts(of id: Int) -> (monster: Int, outfit: Int)? {
-        guard id >= baseTotal, id < total else { return nil }
+        guard id >= baseTotal, id < moonID else { return nil }
         return ((id - baseTotal) / outfitCount, (id - baseTotal) % outfitCount)
     }
 
@@ -71,7 +82,14 @@ struct StickerBook: Equatable {
     }
 
     @discardableResult
-    mutating func award(beating spec: MonsterSpec) -> Int {
+    mutating func award(beating spec: MonsterSpec, entering room: Int = 1) -> Int {
+        // The room-12 chest previews the new shape. Returning players get it
+        // on their next ordinary drop, without missing an earned outfit.
+        if RoomLayout.colours(forRoom: room) == 6, !has(Self.moonID),
+           Self.outfitSticker(for: spec).map({ has($0) }) ?? true {
+            collected.insert(Self.moonID)
+            return Self.moonID
+        }
         var generator = SystemRandomNumberGenerator()
         return award(beating: spec, using: &generator)
     }

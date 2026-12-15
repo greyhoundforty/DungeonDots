@@ -44,8 +44,8 @@
 <div id="msg"></div>
 <p class="sub">The JSON below is the file. You can also edit it by hand or paste a file here to load it.</p>
 <textarea id="json" spellcheck="false"></textarea>
-<p class="sub">Characters: <code>0</code>-<code>4</code> treasures (potion, gem, slime, coin, mushroom), <code>R</code> rubble, <code>B</code> bomb, <code>K</code> key.
-Room 1 has treasures 0-2, rooms 2-3 have 0-3, later rooms 0-4. Light-puzzle boss rooms (8, 16, ...) ignore boards.</p>
+<p class="sub">Characters: <code>0</code>-<code>5</code> treasures (potion, gem, slime, coin, mushroom, moon), <code>R</code> rubble, <code>B</code> bomb, <code>K</code> key.
+Room 1 has treasures 0-2, rooms 2-3 have 0-3, rooms 4-12 have 0-4, rooms 13+ have 0-5. Light-puzzle boss rooms (8, 16, ...) ignore boards.</p>
 
 <script>
 {
@@ -53,7 +53,7 @@ Room 1 has treasures 0-2, rooms 2-3 have 0-3, later rooms 0-4. Light-puzzle boss
   // Same characters as RoomLayout.swift; the look matches the game's treasure colours (Palette.items).
   const TOOLS = [
     { ch:'0', icon:'🧪', bg:'#ef4b5a' }, { ch:'1', icon:'💎', bg:'#3f8cff' }, { ch:'2', icon:'🟢', bg:'#62d45c' },
-    { ch:'3', icon:'🪙', bg:'#ffc832' }, { ch:'4', icon:'🍄', bg:'#b55ee3' },
+    { ch:'3', icon:'🪙', bg:'#ffc832' }, { ch:'4', icon:'🍄', bg:'#b55ee3' }, { ch:'5', icon:'🌙', bg:'#39e1da' },
     { ch:'R', icon:'🪨', bg:'#9b8f98' }, { ch:'B', icon:'💣', bg:'#4a3d55' }, { ch:'K', icon:'🗝️', bg:'#f0d060' },
   ];
   const byCh = Object.fromEntries(TOOLS.map(t => [t.ch, t]));
@@ -61,7 +61,7 @@ Room 1 has treasures 0-2, rooms 2-3 have 0-3, later rooms 0-4. Light-puzzle boss
   let rows = Array.from({ length: N }, () => '0'.repeat(N));
   let tool = '1';
 
-  const coloursFor = room => room === 1 ? 3 : room < 4 ? 4 : 5;     // RoomLayout.colours(forRoom:)
+  const coloursFor = room => room === 1 ? 3 : room < 4 ? 4 : room < 13 ? 5 : 6;     // RoomLayout.colours(forRoom:)
   const room = () => Math.max(1, parseInt($('room').value) || 1);
 
   function json() { return JSON.stringify({ name: $('name').value || undefined, room: room(), rows }, null, 2); }
@@ -71,17 +71,18 @@ Room 1 has treasures 0-2, rooms 2-3 have 0-3, later rooms 0-4. Light-puzzle boss
     const avail = coloursFor(room());
     for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
       const ch = rows[r][c];
-      if (/[0-4]/.test(ch) && +ch >= avail) return `row ${r + 1}, column ${c + 1}: treasure ${ch} isn't in room ${room()} (it only has 0-${avail - 1})`;
+      if (/[0-5]/.test(ch) && +ch >= avail) return `row ${r + 1}, column ${c + 1}: treasure ${ch} isn't in room ${room()} (it only has 0-${avail - 1})`;
     }
     return '';
   }
 
   function render() {
     const avail = coloursFor(room());
+    if (+tool >= avail) tool = '0'; // also reset after pasting an earlier room
     $('palette').replaceChildren(...TOOLS.map(t => {
       const b = document.createElement('button');
       b.className = 'tool' + (t.ch === tool ? ' on' : ''); b.textContent = t.icon; b.style.background = t.bg;
-      b.title = t.ch; b.disabled = /[0-4]/.test(t.ch) && +t.ch >= avail;
+      b.title = t.ch; b.disabled = /[0-5]/.test(t.ch) && +t.ch >= avail;
       b.onclick = () => { tool = t.ch; render(); };
       return b;
     }));
@@ -120,7 +121,7 @@ Room 1 has treasures 0-2, rooms 2-3 have 0-3, later rooms 0-4. Light-puzzle boss
   $('json').oninput = () => {
     try {
       const j = JSON.parse($('json').value);
-      if (!Array.isArray(j.rows) || j.rows.length !== N || j.rows.some(r => typeof r !== 'string' || r.length !== N || /[^0-4RBKrbk]/.test(r))) throw new Error('rows must be ' + N + ' strings of ' + N + ' characters from 0-4, R, B, K');
+      if (!Array.isArray(j.rows) || j.rows.length !== N || j.rows.some(r => typeof r !== 'string' || r.length !== N || /[^0-5RBKrbk]/.test(r))) throw new Error('rows must be ' + N + ' strings of ' + N + ' characters from 0-5, R, B, K');
       rows = j.rows.map(r => r.toUpperCase()); $('room').value = j.room || 1; $('name').value = j.name || '';
       const keep = $('json').value; render(); $('json').value = keep;
     } catch (err) { $('msg').textContent = 'JSON: ' + err.message; $('msg').className = 'bad'; }

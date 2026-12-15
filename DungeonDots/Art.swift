@@ -49,13 +49,14 @@ struct Tone {
 
 enum Palette {
     static let ink = UIColor(hex: 0x1a0f1f)   // the dark outline on everything
-    // The five treasures, in type order 0...4
+    // The six treasures, in type order 0...5
     static let items: [Tone] = [
         Tone(0xef4b5a, 0xa8243e, 0xffb0b0),   // 0 potion
         Tone(0x3f8cff, 0x2150b5, 0xc2deff),   // 1 gem
         Tone(0x62d45c, 0x2e8a3b, 0xd2f9b8),   // 2 slime
         Tone(0xffc832, 0xc47f16, 0xfff4b8),   // 3 coin
         Tone(0xb55ee3, 0x7130a2, 0xecc6ff),   // 4 mushroom
+        Tone(0x39e1da, 0x147f9c, 0xcafff7),   // 5 moon
     ]
     static let cork  = Tone(0xb9804a, 0x7d4f2a, 0xe2b788)
     static let stem  = Tone(0xf3e6cc, 0xc9b28a, 0xfffaf0)
@@ -254,7 +255,7 @@ enum Art {
     static let itemR: CGFloat = 60
     static let itemSide: CGFloat = itemR * 2.4
 
-    static let itemTextures: [SKTexture] = (0..<5).map { t in
+    static let itemTextures: [SKTexture] = Palette.items.indices.map { t in
         centered(CGSize(width: itemSide, height: itemSide)) { drawItem($0, t, itemR) }
     }
     static let gooTexture: SKTexture = centered(CGSize(width: itemSide, height: itemSide)) { drawGoo($0, itemR) }
@@ -306,6 +307,19 @@ enum Art {
             g.setLineWidth(r * 0.07); g.strokePath()
             g.addPath(star(r * 0.32)); g.setFillColor(tone.light.cgColor); g.fillPath()
             g.addPath(star(r * 0.32)); g.setStrokeColor(Palette.ink.cgColor); g.strokePath()
+
+        case 5: // MOON: a deep open bite makes it readable even as a black silhouette.
+            let moon = shape(r) { p in
+                p.move(0.32, -0.94)
+                p.curve(-1.08, -1.07, -1.36, 0.77, -0.12, 0.94)
+                p.curve(0.42, 1.02, 0.85, 0.70, 0.96, 0.22)
+                p.curve(0.12, 0.59, -0.46, -0.36, 0.32, -0.94)
+                p.close()
+            }
+            g.setLineJoin(.round)
+            cel(g, moon, tone, r: r, highlight: CGPoint(x: -0.55, y: -0.32), rim: true)
+            g.translateBy(x: r * 0.52, y: -r * 0.35)
+            cel(g, star(r * 0.29, inner: 0.54), Palette.gold, r: r * 0.36)
 
         default: // MUSHROOM: stem + spotted cap
             cel(g, roundRect(-0.3 * r, -0.1 * r, 0.6 * r, 0.9 * r, 0.18 * r), Palette.stem, r: r * 0.6)
@@ -536,12 +550,30 @@ enum Art {
             let box = roundRect(2.5, 2.5, side - 5, side - 5, cell * 0.32)
             g.addPath(box); g.setFillColor(th.slab.cgColor); g.fillPath()
             g.setFillColor(UIColor(white: 1, alpha: 0.08).cgColor)
-            g.addPath(roundRect(10, 9, side - 20, 6, 3)); g.fillPath()
+            // A fine brass inlay ties the board to the trim on the castle window.
+            let edge = cell * 0.103
+            let rail = roundRect(edge, edge, side - 2*edge, side - 2*edge, cell * 0.26)
+            g.addPath(rail); g.setStrokeColor(Palette.gold.dark.cgColor)
+            g.setLineWidth(cell * 0.055); g.strokePath()
+            g.addPath(rail); g.setStrokeColor(Palette.gold.light.cgColor)
+            g.setLineWidth(cell * 0.016); g.strokePath()
+            for x in [edge*2, side-edge*2] {
+                for y in [edge*2, side-edge*2] {
+                    g.saveGState()
+                    g.translateBy(x: x, y: y)
+                    cel(g, star(cell * 0.15, inner: 0.58), Palette.gold, r: cell * 0.15)
+                    g.restoreGState()
+                }
+            }
             g.setFillColor(UIColor(white: 0, alpha: 0.28).cgColor)
             for c in 0..<n {
                 for r in 0..<n {
                     let x = pad + cell * (CGFloat(c) + 0.5), y = pad + cell * (CGFloat(r) + 0.5)
-                    g.fillEllipse(in: CGRect(x: x - cell * 0.4, y: y - cell * 0.4, width: cell * 0.8, height: cell * 0.8))
+                    let well = CGRect(x: x - cell * 0.41, y: y - cell * 0.41, width: cell * 0.82, height: cell * 0.82)
+                    g.setFillColor(th.accent.withAlphaComponent(0.22).cgColor)
+                    g.fillEllipse(in: well.offsetBy(dx: 0, dy: cell * 0.025))
+                    g.setFillColor(th.socket.withAlphaComponent(0.67).cgColor)
+                    g.fillEllipse(in: well)
                 }
             }
             g.addPath(box); g.setStrokeColor(Palette.ink.cgColor); g.setLineWidth(5); g.strokePath()

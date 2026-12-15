@@ -56,8 +56,9 @@ final class Board {
     /// grid[col][row]; row 0 is the top. Always full: clearing and refilling happen in one step.
     private(set) var grid: [[Tile]] = []
     private var nextID = 0
+    private let refillScatter: Double
 
-    /// How hard to break up same-colour neighbours on a room's *starting* board (0 = plain random, 1 = never touching if
+    /// How hard to break up same-colour neighbours on a room's opening board (refills use a fraction of this) (0 = plain random, 1 = never touching if
     /// it can be helped). Rooms 1-5 stay at 0 so the first rooms are easy; later rooms ramp up so the opening board has
     /// fewer easy pairs and the child has to look for the matches. Capped below 1 so there are still some to find.
     static func scatter(forRoom room: Int) -> Double {
@@ -66,6 +67,7 @@ final class Board {
     }
 
     init(n: Int, colors: Int, maxRocks: Int, maxBombs: Int = 3, maxGoo: Int = 4, keyChance: Double = 0, scatter: Double = 0) {
+        refillScatter = scatter * 0.65   // gentler than the opening: keep long chains within reach
         self.n = n
         self.colors = colors
         self.maxRocks = maxRocks
@@ -249,6 +251,20 @@ final class Board {
             grid[c] = fresh + keep
             for (i, tile) in fresh.enumerated() {
                 result.spawned.append(Spawn(tile: tile, cell: Cell(c: c, r: i), offset: i - missing))
+            }
+        }
+        // Wait until every column has landed. Only the new arrivals can change,
+        // and going bottom-up means the treasure underneath is already final.
+        if refillScatter > 0 {
+            for spawn in result.spawned.reversed() where spawn.tile.plain {
+                let c = spawn.cell.c, r = spawn.cell.r
+                var nearby: [Int] = []
+                if r + 1 < n, grid[c][r+1].plain { nearby.append(grid[c][r+1].type) }
+                for x in [c-1, c+1] where grid.indices.contains(x) && grid[x][r].plain {
+                    nearby.append(grid[x][r].type)
+                }
+                guard nearby.contains(spawn.tile.type), Double.random(in: 0..<1) < refillScatter else { continue }
+                spawn.tile.type = (0..<colors).filter { !nearby.contains($0) }.randomElement() ?? spawn.tile.type
             }
         }
         result.rerolled = ensureMove()
