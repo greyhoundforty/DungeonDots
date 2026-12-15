@@ -14,8 +14,8 @@ enum StickerArt {
         let key = "\(id)|\(style.rawValue)"
         if let hit = cache[key] { return hit }
         let texture: SKTexture?
-        if id < StickerBook.itemCount {
-            texture = Art.itemTextures[id]
+        if let item = StickerBook.treasureIndex(id) {
+            texture = Art.itemTextures[item]
         } else if let (monster, outfit) = StickerBook.outfitParts(of: id) {
             // The same photo, but of the monster wearing that outfit
             var spec = MonsterSpec.all[monster]
@@ -23,7 +23,7 @@ enum StickerArt {
             texture = SKView().texture(from: MonsterNode(spec: spec, style: style))
         } else {
             // A little photo of the animated monster puppet (wings, ahoge and all)
-            let spec = MonsterSpec.all[id - StickerBook.itemCount]
+            let spec = MonsterSpec.all[id - StickerBook.firstPortrait]
             texture = SKView().texture(from: MonsterNode(spec: spec, style: style))
         }
         guard let cg = texture?.cgImage() else { return nil }
@@ -33,11 +33,11 @@ enum StickerArt {
     }
 
     static func name(for id: Int) -> String {
-        if id < StickerBook.itemCount { return "Treasure \(id + 1)" }
+        if let item = StickerBook.treasureIndex(id) { return item == 5 ? "Moon" : "Treasure \(item + 1)" }
         if let (monster, outfit) = StickerBook.outfitParts(of: id) {
             return "\(MonsterSpec.all[monster].name) in its \(MonsterGear.outfitNames[outfit]) outfit"
         }
-        return MonsterSpec.all[id - StickerBook.itemCount].name
+        return MonsterSpec.all[id - StickerBook.firstPortrait].name
     }
 }
 
@@ -87,7 +87,7 @@ struct StickerBookView: View {
                     .foregroundStyle(Color(hex: 0xc2410c))
                 ScrollView {
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 3), spacing: 12) {
-                        ForEach(0..<StickerBook.total, id: \.self) { id in
+                        ForEach(StickerBook.displayOrder, id: \.self) { id in
                             StickerTile(id: id, found: state.stickers.has(id), glow: id == state.newSticker, style: state.monsterStyle)
                         }
                     }

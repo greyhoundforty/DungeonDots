@@ -74,11 +74,12 @@ To un-freeze, make a bead for the specific port.
 DungeonDotsApp.swift  SwiftUI: SpriteView full-screen + HUD (title, mute) + parchment cards + settings
 World.swift           Pure world rule: `World.forRoom(room, bossEvery:)` picks the wall style (changes after each boss,
                       cycles dungeon → moss cave → ice crypt → lava forge); colours are `WorldTheme` in Art.swift
-Stickers.swift        Pure sticker-collection rules (StickerBook); StickerBookView.swift draws the book. 29 stickers: 5 treasures + 6 monster
+Stickers.swift        Pure sticker-collection rules (StickerBook); StickerBookView.swift draws the book. 30 stickers: 5 original treasures + 6 monster
                       portraits (ids 0-10, the original book: a random one drops from each chest) + 18 outfit stickers (`dd-l6b`, ids 11-28: each monster
                       in each `MonsterGear` outfit). An outfit sticker is EARNED: beating a normal-room monster that wears an outfit gives that exact
-                      sticker if he lacks it (`award(beating:)`; bosses give none); otherwise the chest is a random base one. All 18 are reachable by
-                      room 32. Old saves (ids 0-10) load unchanged.
+                      sticker if he lacks it (`award(beating:)`; bosses give none); otherwise the chest usually gives a random base sticker.
+                      Moon sticker 29 previews room 13 in the room-12 chest (later saves get it on their next non-outfit drop). All 18 outfits are reachable by
+                      room 32. Old saves (ids 0-28) load unchanged.
 MapView.swift         SwiftUI dungeon map shown after a room is cleared (replaces the old Next room card)
 FlowPuzzle.swift      Pure rules of the "power the light" boss puzzle (paths, cut/shrink, hint, solver, generator, difficulty tiers)
 LightLayer.swift      SKNode that draws that puzzle (gems, glowing paths, hint trail) and turns touches into moves
@@ -96,16 +97,19 @@ Turns.swift           Pure two-player turn order (`TurnOrder`); `GameState.twoPl
                       `GameScene.finishMove()` passes the turn, `TurnBadge` (flame = player one, drop = player two) shows it
 BoardSwitches.swift   Pure: which of Dad's boards a parent switched off (`dd-boards-off`, file names; none saved = all on) and
                       `RoomLayout.preview` (the board as picture cells). `BoardPickerRow` in settings draws them.
-RoomLayout.swift      Pure format for Dad's hand-designed boards (JSON rows of `0-4 R B K`); `RoomLayouts.entries` lists them with file
+RoomLayout.swift      colours(forRoom:) unlocks the moon at room 13 (dd-cam). Five-colour saves resume with six-colour refills. Pure format for Dad's hand-designed boards (JSON rows of `0-5 R B K`); `RoomLayouts.entries` lists them with file
                       names and `RoomLayouts.load(disabled:)` reads `Documents/Rooms/*.json`
 GameRules.swift       Pure: the tunable numbers (board size, `bossEvery`, `stompEvery`, caps, `keyChance`, `bombChain`, `maxHp(forRoom:boss:)`); `GameScene`
                       and the play-through tests read the same values.
 Board.swift           Pure rules, no SpriteKit: Tile grid, findPair, ensureMove, clear + gravity, rubble. `Board.scatter(forRoom:)`
-                      (`dd-rks`) breaks up same-colour neighbours on the *starting* fill from room 6 (rooms 1-5 stay plain random)
+                      (`dd-rks`) breaks up same-colour neighbours on the opening fill from room 6. Refills use 65% of that chance on new plain tiles only (dd-el5). Rooms 1-5 stay plain random.
+Starfall.swift        Pure helper rule (dd-4f6). Every third dot-board move (including bombs) adds 2-6 hits based on chain length.
+                      The saved move count supplies the shared charge. GameScene draws the lamps, preview and comet. Light bosses skip it.
+StarArt.swift         Original code-drawn star companion and world-specific castle window behind the monster.
 GameScene.swift       SKScene: layout (portrait / iPad landscape), touches → chain, clearing,
                       gravity, flyers → bonk(), hearts, boss stomp, effects
 Entrance.swift        Pure timing of a monster's arrival (`EntrancePlan`); `MonsterNode.enter` animates it
-Monster.swift         MonsterSpec (data) · MonsterArt (drawing) · MonsterNode (animated puppet:
+Monster.swift         MonsterSpec (data) · MonsterArt (drawing) · MonsterNode (a single white silhouette covers the body and gear on hits in all styles, dd-10r; animated puppet:
                       blink, gaze, wings, hit face, damage stages via setHealth, which also heals: marks come off, `healSparkle`)
 MonsterGear.swift     Pure (`dd-d80`): which flair a monster wears. From the second lap of monsters (room 9) every section of rooms gets one
                       of three outfits (helmet+shield, scarf+sword, helmet+cape+scarf; they cycle); a boss skips the helmet, since it
@@ -152,7 +156,7 @@ animates falling dots (`Dot.y` → row), the health hearts, the hint and the mon
 its own gentle attack every `stompEvery` moves (`MonsterSpec.attack`: goo, swap two treasures, rubble, hide two
 treasures for one move; since `dd-kwj` each turn is a roll, see `BossTricks`: that trick, a board scramble or an opt-in heal); the light-puzzle bosses (rooms 8, 16...) are Cyclops and Dragon Pup (`MonsterSpec.bossIndex`,
 `FlowPuzzle.isLightBoss`). `startLevel()` then hides the dot board and shows
-`lightLayer`, a 6x6 puzzle with 4 pairs (room 8) or 5 (later; 5 is one per treasure colour). You drag from a light to its twin.
+`lightLayer`, a 6x6 puzzle with 4 pairs (room 8) or 5 (later; the five original treasures only). You drag from a light to its twin.
 Rules (all in `FlowPuzzle`): paths never overlap; dragging onto another colour's path cuts it back, never an error;
 going back over your trail shortens it; tapping a light clears its path; lifting a finger keeps what's drawn.
 Each pair that first connects fires one beam (`fireBeam` -> `bonk(share, beam:)`), an equal share of `maxHp`
@@ -230,7 +234,7 @@ only 744 pt tall, which is why the settings card has a tighter layout and a scro
 **Play-through soak test** (`PlaythroughTests`, `dd-zdz`, part of `mise run test`, about 12 s): a random simulated player plays every dot-board room 1-40
 (bosses with their goo / swap / rubble / hide / scramble turns, bombs, squares, keys) 12 times each, checking after every move that a match exists, the
 caps hold and the room is won; replays light-boss solutions; plays Dad's boards; and loads odd hand-made layouts under a 5 s timeout. A failure prints the
-board as text (`0-4`, `R` rubble, `G` goo, `B` bomb, `K` key). It uses system randomness, so it can't be replayed by seed. Not covered: the real touch
+board as text (`0-5`, `R` rubble, `G` goo, `B` bomb, `K` key). It uses system randomness, so it can't be replayed by seed. Not covered: the real touch
 handling, the scene's animation timing and the idle-heal / boss-heal (opt-in) paths.
 
 `mise run test` runs everything in `DungeonDotsTests/` (over 100 tests) against the pure rules: `Board`, stickers, music,
@@ -288,8 +292,8 @@ JavaScript syntax check: extract the `<script>` block and run `node --check`.
 ## Room editor (Dad's boards)
 
 A board is a small JSON file: `{ "name": "Heart", "room": 3, "rows": ["001100", ...] }` with six rows of six characters
-(`0`-`4` treasures, `R` rubble, `B` bomb, `K` key). The room named by `room` starts with that board; after the first
-move it refills randomly as usual. Make one by painting in `web/editor.html` (open it in a browser, no server) or by
+(`0`-`5` treasures, with 5 the moon from room 13, `R` rubble, `B` bomb, `K` key). The room named by `room` starts with that board; after the first
+move it uses the usual refill rule for that room. Make one by painting in `web/editor.html` (open it in a browser, no server) or by
 hand, then put it in the app's `Documents/Rooms` folder: the Files app shows it under "Dungeon Dots" (file sharing is on),
 or run `mise run rooms` (booted simulator, `SIM_UDID=...` for a specific one, `DEVICE=helio` for the paired iPad). The files in
 `rooms/` are seven examples (rooms 1-7 except the light-boss room 8); the unit tests check that each one loads, has a move

@@ -14,11 +14,11 @@ import Foundation
 ///
 /// `room` is the room number the board is used in. `rows` has one string per board row (top first), one
 /// character per column. The characters are:
-///   `0`-`4`  a treasure (the same numbers as `Palette.items`: 0 potion, 1 gem, 2 slime, 3 coin, 4 mushroom)
+///   `0`-`5`  a treasure (the same numbers as `Palette.items`: 0 potion, 1 gem, 2 slime, 3 coin, 4 mushroom, 5 moon)
 ///   `R`      rubble (cracks when a treasure next to it clears)
 ///   `B`      a bomb (tap it to clear the 3x3 around it)
 ///   `K`      a key (drop it to the bottom row for a bonus chest)
-/// Room 1 only has colours 0-2, rooms 2-3 colours 0-3, and later rooms 0-4. After the first move the board fills
+/// Room 1 only has colours 0-2, rooms 2-3 colours 0-3, rooms 4-12 have 0-4 and rooms 13+ have 0-5. After the first move the board fills
 /// in with random treasures as usual. Light-puzzle boss rooms ignore custom boards.
 struct RoomLayout: Codable, Equatable {
     var name: String?
@@ -40,7 +40,7 @@ struct RoomLayout: Codable, Equatable {
             case .badRoom: return "\"room\" must be 1 or more"
             case .wrongRowCount(let n): return "needs one row per board row, found \(n)"
             case .wrongRowLength(let r, let l): return "row \(r + 1) has \(l) characters, expected one per column"
-            case .badCharacter(let r, let c, let ch): return "row \(r + 1), column \(c + 1): '\(ch)' isn't 0-4, R, B or K"
+            case .badCharacter(let r, let c, let ch): return "row \(r + 1), column \(c + 1): '\(ch)' isn't 0-5, R, B or K"
             case .colourNotInRoom(let r, let c, let colour, let n):
                 return "row \(r + 1), column \(c + 1): treasure \(colour) isn't in this room (it only has 0-\(n - 1))"
             }
@@ -48,7 +48,7 @@ struct RoomLayout: Codable, Equatable {
     }
 
     /// How many treasure types a room uses (the same rule as `GameScene.startLevel`).
-    static func colours(forRoom room: Int) -> Int { room == 1 ? 3 : (room < 4 ? 4 : 5) }
+    static func colours(forRoom room: Int) -> Int { room == 1 ? 3 : (room < 4 ? 4 : (room < 13 ? 5 : 6)) }
 
     /// Read a layout from JSON data and check its shape (not the colours: that needs the room, see `tiles`).
     static func parse(_ data: Data, n: Int) throws -> RoomLayout {
@@ -68,7 +68,7 @@ struct RoomLayout: Codable, Equatable {
             guard chars.count == n else { throw LayoutError.wrongRowLength(row: r, length: chars.count) }
             for (c, ch) in chars.enumerated() {
                 switch ch {
-                case "0"..."4":
+                case "0"..."5":
                     let colour = Int(String(ch))!
                     guard colour < available else {
                         throw LayoutError.colourNotInRoom(row: r, column: c, colour: colour, available: available)

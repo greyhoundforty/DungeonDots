@@ -187,6 +187,10 @@ final class GameScene: SKScene {
     private var drawnBoard: CGFloat = 0      // board size the slab was last drawn for
     private var drawnWorld: World?           // world the wall and slab were last drawn for (a new world = redraw)
 
+    private let lookout = SKSpriteNode()
+    private let buddy = SKNode()
+    private let preview = SKSpriteNode(texture: Art.friend)
+
     // MARK: - Setup
 
     init(state: GameState) {
@@ -198,7 +202,7 @@ final class GameScene: SKScene {
         backgroundColor = UIColor(hex: 0x17111f)
 
         addChild(world)
-        let layers: [SKNode] = [bgNode, torchLayer, monsterLayer, hudLayer, boardNode, flashNode,
+        let layers: [SKNode] = [bgNode, lookout, torchLayer, monsterLayer, hudLayer, boardNode, flashNode,
                                 lineInk, lineColor, dotLayer, lightLayer, fxLayer]
         for (i, layer) in layers.enumerated() {
             layer.zPosition = CGFloat(i)
@@ -215,6 +219,10 @@ final class GameScene: SKScene {
         lineInk.strokeColor = Palette.ink
 
         hudLayer.addChild(heartRow)
+        hudLayer.addChild(buddy)
+        preview.isHidden = true
+        world.addChild(preview)
+        preview.zPosition = dotLayer.zPosition + 0.5
         lightLayer.onConnected = { [weak self] pair, at in self?.fireBeam(pair: pair, from: at) }
 
         for _ in 0..<2 {
@@ -305,6 +313,7 @@ final class GameScene: SKScene {
             boardNode.texture = Art.boardSlab(side: slab, cell: cs, pad: pad, n: N, world: world)
         }
         if worldChanged {
+            lookout.texture = Art.lookout(world)
             drawnWorld = world
             for t in torches { tintTorch(t, world) }
         }
@@ -316,6 +325,10 @@ final class GameScene: SKScene {
         flashNode.path = Art.roundRect(bx - pad, by - pad, slab, slab, cs * 0.32)
 
         layoutHearts()
+        let span = min(torchSpread * 2.15, ms * 4.1)
+        lookout.size = CGSize(width: span, height: ms * 2.8)
+        lookout.position = CGPoint(x: mx, y: my + ms * 0.1)
+        layoutBuddy()
 
         let ts = max(12, ms * 0.32) / Art.torchS
         for (i, t) in torches.enumerated() {
@@ -368,7 +381,7 @@ final class GameScene: SKScene {
     func startLevel(intro: Bool = true, resume: Bool = false, retry: Bool = false) {
         removeAction(forKey: "bossTurn")
         let room = state.level
-        colors = room == 1 ? 3 : (room < 4 ? 4 : 5)     // room 1 is extra easy: only 3 treasure types
+        colors = RoomLayout.colours(forRoom: room)     // room 1 is extra easy: only 3 treasure types
         spec = MonsterSpec.forRoom(room, bossEvery: bossEvery)
         if spec.boss { spec.weak = Int.random(in: 0..<colors) }   // the treasure this boss hates
         maxHp = GameRules.maxHp(forRoom: room, boss: spec.boss)
@@ -758,7 +771,7 @@ final class GameScene: SKScene {
         } else {
             return       // a single tap isn't a move
         }
-        finishMove()
+        finishMove(chain: chain.count)
     }
 
     /// Two-player pass-and-play: a move is over, so it's the other player's go (a soft blip and the badge flips).
@@ -768,10 +781,86 @@ final class GameScene: SKScene {
         Synth.shared.peek()
     }
 
+    /// Nest the helper beside the hearts, away from the boss's two speech bubbles.
+    private func layoutBuddy(firing: Bool = false) {
+        buddy.removeAllChildren()
+        buddy.isHidden = lightMode || won
+        let space = mx - hpW / 2
+        let side = min(hpH * 1.55, space * 0.85)
+        buddy.position = CGPoint(x: mx - hpW / 2 - side * 0.58, y: hpY + side * 0.1)
+        let face = SKSpriteNode(texture: Art.friend)
+        face.size = CGSize(width: side, height: side)
+        buddy.addChild(face)
+        let charge = Starfall(moves: moves).lights
+        if charge == 2 && !Self.reduceMotion {
+            face.run(.repeatForever(.sequence([.rotate(toAngle: 0.16, duration: 0.32),
+                                               .rotate(toAngle: -0.16, duration: 0.32)])))
+        }
+        for i in 0..<3 {
+            let lamp = SKShapeNode(circleOfRadius: side * 0.082)
+            lamp.position = CGPoint(x: CGFloat(i-1) * side * 0.24, y: -side * 0.47)
+            lamp.strokeColor = Palette.gold.light
+            lamp.fillColor = i < charge ? Palette.gold.base : Palette.ink
+            lamp.lineWidth = side * 0.025
+            if firing {
+                // Let all three lights shine through the launch before resetting.
+                // A new move replaces the lamps, so this can't erase new progress.
+                lamp.fillColor = Palette.gold.light
+                lamp.run(.sequence([.wait(forDuration: 0.4), .run { [weak lamp] in
+                    lamp?.fillColor = Palette.ink
+                }]))
+            }
+            buddy.addChild(lamp)
+        }
+    }
+
+    /// Use the same impact as a beam so the last star can win a room normally.
+    /// Keeping the flight on fxLayer cancels it if the player restarts mid-arc.
+    private func chargeStar(chain: Int) {
+        let turn = Starfall(moves: moves)
+        let damage = turn.damage(chain: chain)
+        layoutBuddy(firing: damage > 0)
+        guard damage > 0 else {
+            Synth.shared.note(3 + turn.lights)
+            if !Self.reduceMotion {
+                buddy.run(.sequence([.scale(to: 1.22, duration: 0.09), .scale(to: 1, duration: 0.16)]), withKey: "hop")
+            }
+            return
+        }
+        Synth.shared.starfall()
+        burst(at: buddy.position, color: Palette.gold.light, count: 10)
+        if Self.reduceMotion {
+            bonk(damage, beam: Palette.gold.base)
+            return
+        }
+        let comet = SKSpriteNode(texture: Art.friend)
+        comet.position = buddy.position
+        comet.size = CGSize(width: ms * 0.82, height: ms * 0.82)
+        fxLayer.addChild(comet)
+        let arc = CGMutablePath()
+        arc.move(to: buddy.position)
+        arc.addQuadCurve(to: CGPoint(x: mx, y: my), control: CGPoint(x: buddy.position.x, y: my + ms * 1.65))
+        // Stagger the translucent copies so the tail follows the same curved path.
+        for i in 1...5 {
+            let echo = SKSpriteNode(texture: Art.friend)
+            echo.size = comet.size
+            echo.position = buddy.position
+            echo.alpha = 0.42 - CGFloat(i) * 0.06
+            echo.setScale(1 - CGFloat(i) * 0.13)
+            echo.zPosition = -0.1
+            fxLayer.addChild(echo)
+            echo.run(.sequence([.wait(forDuration: Double(i) * 0.024),
+                                .follow(arc, asOffset: false, orientToPath: false, duration: 0.4), .removeFromParent()]))
+        }
+        comet.run(.sequence([.follow(arc, asOffset: false, orientToPath: false, duration: 0.4),
+                             .run { [weak self] in self?.bonk(damage, beam: Palette.gold.base) }, .removeFromParent()]))
+    }
+
     /// Count the move; bosses stomp after every few
-    private func finishMove() {
+    private func finishMove(chain: Int) {
         revealGhosts()                              // anything the ghost hid last time is back now
         moves += 1
+        chargeStar(chain: chain)
         passTurn()
         // Roll the boss's next turn one move into the cycle: late enough that a heal sees the health the boss really has now,
         // early enough that the cue can go up after the move after this one.
@@ -793,11 +882,22 @@ final class GameScene: SKScene {
         burst(at: centre, color: Palette.gold.base, count: 18, power: 1.6)
         burst(at: centre, color: UIColor(hex: 0xff7a2a), count: 12, power: 1.2)
         play(result)
-        finishMove()
+        finishMove(chain: 1)
     }
 
     /// The chain line: an ink line underneath a coloured line, plus a stretch to your finger
     private func updateLine() {
+        // On the finishing move a little star rides the chain. It grows until
+        // the bonus is full, and shrinks if the child backs up over a treasure.
+        preview.isHidden = true
+        if let last = path.last, Starfall(moves: moves).lights == 2 {
+            let power = Starfall(moves: moves + 1).damage(chain: path.count)
+            let side = cs * (0.32 + CGFloat(power) * 0.042)
+            preview.size = CGSize(width: side, height: side)
+            let point = center(last.c, CGFloat(last.r))
+            preview.position = CGPoint(x: point.x + cs * 0.26, y: point.y + cs * 0.26)
+            preview.isHidden = false
+        }
         guard let first = path.first else {
             lineInk.path = nil; lineColor.path = nil; return
         }
@@ -1060,6 +1160,7 @@ final class GameScene: SKScene {
 
     private func win() {
         won = true
+        buddy.isHidden = true
         RoomSave.clear()
         let beat = spec
         bubble?.run(.sequence([.fadeOut(withDuration: 0.2), .removeFromParent()]))

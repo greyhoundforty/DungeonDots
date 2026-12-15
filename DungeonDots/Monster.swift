@@ -697,8 +697,38 @@ final class MonsterNode: SKNode {
             let sprite = SKSpriteNode(texture: tex(g.texture, g.part))
             sprite.position = g.position
             sprite.zRotation = g.rotation
+            sprite.name = g.part
             rig.addChild(sprite)
         }
+    }
+
+    /// Bake a single silhouette at setup, never during a hit. Painting the
+    /// union once keeps overlapping armour and the hidden cape from showing
+    /// through the face. The textures already have their pixel or voxel edges.
+    private func fitFlashToGear() {
+        let gear = rig.children.compactMap { $0 as? SKSpriteNode }.filter { $0.name?.hasPrefix("gear.") == true }
+        let parts = [flashOverlay] + gear
+        let bounds = parts.reduce(CGRect.null) { $0.union($1.frame) }.integral
+        let mask = Art.texture(bounds.size) { g in
+            for part in parts {
+                guard let texture = part.texture else { continue }
+                g.saveGState()
+                // SpriteKit is y-up, while UIKit draws from the top of the image.
+                g.translateBy(x: part.position.x - bounds.minX, y: bounds.maxY - part.position.y)
+                g.rotate(by: -part.zRotation)
+                let size = part.size
+                UIImage(cgImage: texture.cgImage()).draw(in: CGRect(x: -size.width / 2, y: -size.height / 2,
+                                                                   width: size.width, height: size.height))
+                g.restoreGState()
+            }
+            g.setBlendMode(.sourceIn)
+            g.setFillColor(UIColor.white.cgColor)
+            g.fill(CGRect(origin: .zero, size: bounds.size))
+        }
+        flashOverlay.texture = mask
+        flashOverlay.size = bounds.size
+        flashOverlay.position = CGPoint(x: bounds.midX, y: bounds.midY)
+        flashOverlay.name = "gearFlash"
     }
 
     init(spec: MonsterSpec, style: MonsterStyle = .cel) {
@@ -784,6 +814,7 @@ final class MonsterNode: SKNode {
         addGear(pieces: [.shield, .sword])      // held out at the sides, in front of the body
         sweat.alpha = 0
         rig.addChild(sweat)
+        if !spec.gear.isEmpty { fitFlashToGear() }
         flashOverlay.color = .white             // blend factor 1 turns the whole picture into a white silhouette
         flashOverlay.colorBlendFactor = 1
         flashOverlay.alpha = 0
@@ -880,7 +911,8 @@ final class MonsterNode: SKNode {
             self?.eyeGroup.isHidden = false; self?.face.isHidden = false; self?.hitFace.isHidden = true
         }]), withKey: "unhit")
         flashOverlay.removeAllActions()          // a quick white flash: bright, then gone
-        flashOverlay.alpha = 0.7
+        let strength: CGFloat = UIAccessibility.isReduceMotionEnabled ? 0.32 : 0.7
+        flashOverlay.alpha = strength
         flashOverlay.run(.fadeOut(withDuration: 0.16))
         sweat.removeAllActions()
         sweat.position = CGPoint(x: 0.76 * Self.S, y: 0.48 * Self.S)

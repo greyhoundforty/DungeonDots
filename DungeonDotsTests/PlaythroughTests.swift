@@ -15,7 +15,7 @@ final class PlaythroughTests: XCTestCase {
 
     // MARK: - The simulated player
 
-    /// A board as text (one character per cell, row by row) for failure messages: 0-4 treasure, R rubble, G goo, B bomb, K key.
+    /// A board as text (one character per cell, row by row) for failure messages: 0-5 treasure, R rubble, G goo, B bomb, K key.
     private func dump(_ b: Board) -> String {
         (0..<n).map { r in
             String((0..<n).map { c -> Character in

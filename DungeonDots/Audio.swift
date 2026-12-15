@@ -171,6 +171,13 @@ final class Synth {
     func hit() { tone(200 + Double(Int.random(in: 0..<4)) * 15, 0.14, .square, vol: 0.07, slideTo: 90) }
     /// A soft rising "all better" tune for when the monster heals (gentler than `chime`)
     func heal() { for (n, k) in [1, 3, 5].enumerated() { tone(scale[k], 0.16, .triangle, vol: 0.08, delay: Double(n) * 0.07) } }
+    /// Three rising bells announce the helper before the impact sound.
+    func starfall() {
+        for (i, pitch) in [659.25, 987.77, 1318.51].enumerated() {
+            tone(pitch, 0.24, vol: 0.07, delay: Double(i) * 0.08)
+        }
+    }
+
     func zing() { tone(880, 0.2, .square, vol: 0.06, delay: 0.03, slideTo: 1400) }
     /// A bomb going off: a low boom with a bright crack on top
     func boom() {

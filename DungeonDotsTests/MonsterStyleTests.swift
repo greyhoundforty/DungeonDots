@@ -85,7 +85,7 @@ final class MonsterStyleTests: XCTestCase {
     }
 
     func testStickerCacheIsPerStyle() {
-        let monsterSticker = StickerBook.itemCount     // the first monster's sticker
+        let monsterSticker = StickerBook.firstPortrait     // the first monster's sticker
         let cel = StickerArt.image(for: monsterSticker, style: .cel)
         let pixel = StickerArt.image(for: monsterSticker, style: .pixel)
         XCTAssertNotNil(cel); XCTAssertNotNil(pixel)
@@ -104,5 +104,39 @@ final class MonsterStyleTests: XCTestCase {
                 XCTAssertGreaterThan(node.calculateAccumulatedFrame().width, 0, "\(spec.name) \(style)")
             }
         }
+    }
+
+    /// Capture the first frame of a rapid double hit before SpriteKit advances
+    /// the fade. Each row is one art style, each column one outfit.
+    func testGearFlash() {
+        let view = SKView()
+        let sheet = UIGraphicsImageRenderer(size: CGSize(width: 600, height: 600)).image { _ in
+            for (row, style) in MonsterStyle.allCases.enumerated() {
+                for (column, room) in [9, 13, 17, 1].enumerated() {
+                    let spec = MonsterSpec.forRoom(room, bossEvery: 4)
+                    let node = MonsterNode(spec: spec, style: style)
+                    node.hit()
+                    node.hit()
+                    let flash = node.childNode(withName: "//gearFlash") as? SKSpriteNode
+                    if spec.gear.isEmpty { XCTAssertNil(flash); continue }
+                    guard let flash else { XCTFail("Missing gear flash"); continue }
+                    XCTAssertGreaterThan(flash.alpha, 0)
+                    XCTAssertTrue(flash.hasActions())
+                    let pieces = flash.parent!.children.filter { $0.name?.hasPrefix("gear.") == true }
+                    XCTAssertEqual(pieces.count, spec.gear.count)
+                    for piece in pieces { XCTAssertTrue(flash.frame.contains(piece.frame)) }
+                    guard column < 3 else { continue }
+                    guard let texture = view.texture(from: node) else { XCTFail("Missing hit frame"); continue }
+                    let picture = UIImage(cgImage: texture.cgImage())
+                    let scale = 192 / max(picture.size.width, picture.size.height)
+                    picture.draw(in: CGRect(x: CGFloat(column * 200), y: CGFloat(row * 200),
+                                            width: picture.size.width * scale, height: picture.size.height * scale))
+                }
+            }
+        }
+        let shot = XCTAttachment(image: sheet)
+        shot.name = "Gear at impact"
+        shot.lifetime = .keepAlways
+        add(shot)
     }
 }

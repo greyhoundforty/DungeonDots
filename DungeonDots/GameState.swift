@@ -160,7 +160,7 @@ final class GameState {
         cardBody = "You bonked \(beat.name)! " + (beat.boss ? "The golden crown is yours." : "The treasure is yours.")
         cardNote = next.boss ? "Uh oh… a BOSS is next: \(next.name)!" : "Next up: \(next.name)"
         buttonText = "Next room"
-        newSticker = stickers.award(beating: beat)     // the chest's prize (the outfit sticker, if the monster wore one)
+        newSticker = stickers.award(beating: beat, entering: level)     // the chest's prize (the outfit sticker, if the monster wore one)
         screen = .won
     }
 }

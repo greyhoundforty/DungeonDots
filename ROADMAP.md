@@ -9,6 +9,10 @@ before starting).
 
 - [x] `dd-4ep` Give each light boss ten rotating, mirrored puzzles with a required detour. In 200 seeds per room, shortest-path wins fell from 170 to 0 in room 8 and 155 to 0 in room 16.
 - [x] `dd-4a9` Offer an optional move limit from room 13 with a shared meter and free retries.
+- [x] `dd-cam` Moon treasure and sticker from room 13, with editor support.
+- [x] `dd-el5` Spread out new arrivals after gravity from room 6.
+- [x] `dd-10r` Flash worn gear with the monster on impact.
+- [x] `dd-4f6` Starfall — charge a smiling star together, finish with a comet, and discover four castle skies.
 
 Ordered by priority. Each item has a short "done when" so it's clear when to tick it off.
 Keep `AGENTS.md` design rules in mind: no fail state, no reading required, never stuck.
