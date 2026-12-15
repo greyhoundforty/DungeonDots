@@ -34,6 +34,27 @@ struct ContentView: View {
                         .brightness(state.screen == .won ? -0.04 : 0)
                         .animation(.easeInOut(duration: 0.7), value: state.screen)
                 }
+                if state.screen == .retry {
+                    // The sound button stays above this layer, so a parent can
+                    // still switch the limit off and continue the same attempt.
+                    Color.black.opacity(0.48).ignoresSafeArea()
+                    Button {
+                        Synth.shared.note(5)
+                        Haptics.pop()
+                        scene?.startLevel(retry: true)
+                    } label: {
+                        VStack(spacing: 8) {
+                            Image(systemName: "arrow.clockwise.circle.fill")
+                                .font(.system(size: 84, weight: .bold))
+                            Text("Try again").font(.system(size: 26, weight: .black, design: .rounded))
+                        }
+                        .foregroundStyle(Color(hex: 0x291732))
+                        .padding(.horizontal, 36).padding(.vertical, 24)
+                        .background(Color(hex: 0xffda69), in: RoundedRectangle(cornerRadius: 32))
+                        .overlay(RoundedRectangle(cornerRadius: 32).stroke(Color(hex: 0x1a0f1f), lineWidth: 5))
+                    }
+                    .accessibilityLabel("Try again")
+                }
                 HUDView(state: state)
                 if state.screen == .start {
                     CardView(state: state) { scene?.startLevel(resume: true) }
@@ -85,10 +106,14 @@ struct HUDView: View {
     var body: some View {
         VStack {
             ZStack {
-                OutlinedText(text: state.title, size: 28,
-                             color: state.bossRoom ? Color(hex: 0xff9f8a) : Color(hex: 0xffe2a8))
-                    .padding(.horizontal, 64)        // keep clear of the sound button
-                    .opacity(state.screen == .won ? 0 : 1)   // the map shows its own title; two would overlap
+                let budget = state.screen == .playing ? state.moveLimit : nil
+                VStack(spacing: 1) {
+                    OutlinedText(text: state.title, size: budget == nil ? 28 : 19,
+                                 color: state.bossRoom ? Color(hex: 0xff9f8a) : Color(hex: 0xffe2a8))
+                    if let budget { MoveMeter(budget: budget) }
+                }
+                .padding(.horizontal, 64)
+                .opacity(state.screen == .won ? 0 : 1)
                 HStack {
                     if state.twoPlayer && state.screen == .playing {
                         TurnBadge(player: state.turns.current)
@@ -122,6 +147,32 @@ struct HUDView: View {
             .padding(.top, 6)
             Spacer()
         }
+    }
+}
+
+/// A shrinking gold trail shows how many turns are left without reading.
+/// The number helps a parent count down alongside the child.
+private struct MoveMeter: View {
+    let budget: MoveLimit
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "hand.draw.fill")
+            GeometryReader { geo in
+                Capsule().fill(Color(hex: 0x604964))
+                Capsule().fill(Color(hex: 0xffcd42))
+                    .frame(width: geo.size.width * CGFloat(budget.left) / CGFloat(budget.total))
+            }
+            .frame(width: 82, height: 9)
+            Text("\(budget.left)").monospacedDigit()
+        }
+        .font(.system(size: 15, weight: .heavy, design: .rounded))
+        .foregroundStyle(Color(hex: 0xffefc6))
+        .padding(.horizontal, 9).padding(.vertical, 2)
+        .background(Color(hex: 0x1a0f1f), in: Capsule())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Moves remaining")
+        .accessibilityValue("\(budget.left)")
     }
 }
 
@@ -262,8 +313,8 @@ struct SettingsView: View {
             // copy, so Close and "Go to room" can always be reached. (The start card does the same.)
             ViewThatFits(in: .vertical) {
                 content(spacing: 16, padding: 26)
-                content(spacing: 8, padding: 16)
-                ScrollView { content(spacing: 8, padding: 16) }.scrollBounceBehavior(.basedOnSize)
+                content(spacing: 5, padding: 14)
+                ScrollView { content(spacing: 5, padding: 14) }.scrollBounceBehavior(.basedOnSize)
             }
             .frame(maxWidth: 420)
             .background(
@@ -300,6 +351,10 @@ struct SettingsView: View {
                 }
                 Toggle(isOn: $state.bossHeal) {
                     Text("Bosses can heal a little").lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                }
+
+                Toggle(isOn: $state.moveLimitEnabled) {
+                    Text("Move limit from room 13").lineLimit(2).fixedSize(horizontal: false, vertical: true)
                 }
 
                 // Dad's boards (files in Documents/Rooms): tap one to switch it off or on

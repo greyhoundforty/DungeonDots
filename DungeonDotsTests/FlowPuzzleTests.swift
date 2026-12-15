@@ -266,4 +266,84 @@ final class FlowPuzzleTests: XCTestCase {
         XCTAssertLessThan(new.naive, old.naive, "fewer boards a greedy player can just draw")
         XCTAssertGreaterThan(new.coverage, old.coverage + 0.15, "and a much tighter fill")
     }
+
+    /// A cut path keeps its beam. Hints should help with the remaining lights.
+    func testHintPrefersAnUnclaimedBeam() {
+        var puzzle = makePuzzle()
+        draw(&puzzle, 0, puzzle.solution[0])
+        XCTAssertEqual(puzzle.claimNewlyConnected(), [0])
+        puzzle.begin(at: c(0, 0))
+        XCTAssertEqual(puzzle.hint()?.pair, 1)
+    }
+
+    /// The baseline used one breadth-first route per colour. Keep that metric
+    /// comparable with dd-9m1, using the actual pair count for each room.
+    func testShortestPathWinRate() {
+        for room in [8, 16, 24] {
+            let boards = (0..<200).map { seed -> FlowPuzzle in
+                var rng = SplitMix64(seed: UInt64(seed))
+                return FlowPuzzle.generate(n: 6, pairs: FlowPuzzle.pairCount(forRoom: room),
+                                           tier: FlowPuzzle.tier(forRoom: room), using: &rng)
+            }
+            let wins = boards.filter { FlowPuzzle.isNaivelySolvable(n: 6, pairs: $0.pairs) }.count
+            XCTAssertEqual(wins, 0, "Room \(room): \(wins) of 200 shortest-path wins")
+            // Ignore colour and endpoint order when counting distinct boards.
+            let shapes = Set(boards.map { $0.pairs.map { pair in
+                [pair.a.r * 6 + pair.a.c, pair.b.r * 6 + pair.b.c].sorted()
+            }.sorted { $0[0] < $1[0] } })
+            XCTAssertGreaterThan(shapes.count, 50)
+        }
+    }
+
+    /// Try every equally short path too. A breadth-first layer contains all
+    /// paths of one length, so only mark the layer visited after expanding it.
+    /// Stop at the first layer to reach the goal. This is deliberately test-only.
+    private func greedyWithTies(_ pairs: [FlowPair], occupied: Set<Cell>) -> Bool {
+        if pairs.isEmpty { return true }
+        for (i, pair) in pairs.enumerated() {
+            var seen = occupied.subtracting([pair.b])
+            var layer = [[pair.a]]
+            while !layer.isEmpty {
+                var next: [[Cell]] = []
+                for path in layer {
+                    let end = path.last!
+                    for (dx, dy) in [(1,0), (-1,0), (0,1), (0,-1)] {
+                        let cell = Cell(c: end.c + dx, r: end.r + dy)
+                        guard (0..<6).contains(cell.c), (0..<6).contains(cell.r), !seen.contains(cell) else { continue }
+                        next.append(path + [cell])
+                    }
+                }
+                seen.formUnion(next.map { $0.last! })
+                if seen.contains(pair.b) {
+                    var rest = pairs
+                    rest.remove(at: i)
+                    for path in next where path.last == pair.b {
+                        if greedyWithTies(rest, occupied: occupied.union(path)) { return true }
+                    }
+                    break
+                }
+                layer = next
+            }
+        }
+        return false
+    }
+
+    /// Independently verify every source layout. A rotation or reflection
+    /// preserves distances, so the all-ties check only needs one orientation.
+    func testEveryDetourHasAnAnswerButNeedsPlanning() {
+        for (index, layout) in FlowPuzzle.detours.enumerated() {
+            let routes = FlowPuzzle.orient(layout, symmetry: 0)
+            let lights = routes.enumerated().map { FlowPair(color: $0.offset, a: $0.element.first!, b: $0.element.last!) }
+            let occupied = Set(lights.flatMap { [$0.a, $0.b] })
+            XCTAssertFalse(greedyWithTies(lights, occupied: occupied), "layout \(index)")
+            XCTAssertNotNil(FlowPuzzle.solve(n: 6, pairs: lights), "layout \(index)")
+            var puzzle = FlowPuzzle(n: 6, pairs: lights, solution: routes)
+            for i in lights.indices {
+                XCTAssertEqual(puzzle.hint()?.pair, i)
+                draw(&puzzle, i, routes[i])
+                XCTAssertEqual(puzzle.claimNewlyConnected(), [i])
+            }
+            XCTAssertTrue(puzzle.isSolved)
+        }
+    }
 }

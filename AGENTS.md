@@ -24,15 +24,17 @@ To un-freeze, make a bead for the specific port.
 
 ## Design rules for a 5-year-old (don't break these)
 
-1. **No fail state.** No move limits, timers or game-over screens. The worst thing that can happen is a slower win.
-   *Two opt-in exceptions.* (1) A parent can switch on "Monster heals if you're slow" in settings (`dd-regen`, **off by default**; see
+1. **No fail state by default.** Unlimited moves and no timers or game-over screens.
+   *Three opt-in exceptions.* (1) A parent can switch on "Monster heals if you're slow" in settings (`dd-regen`, **off by default**; see
    `Recovery.swift`). The rule is: it only acts once the child has done nothing for 15 s (well after the 5 s hint), so the first heal
    comes about 19 s in; it heals a few percent every 4 s, gives back at most a quarter of a room's health, and never runs on the
    start card, the map, in light-puzzle bosses or while a finger is on the board. (`Recovery` is the pure rule; `GameScene` has to
    pass it `allowed(...)`, which `dd-gob` does.) (2) A parent can switch on "Bosses can heal a little" (`dd-bossheal`, **off by
    default**, `dd-kwj`): on a classic boss's turn the roll can come up "heal", which gives back about 8% (`Recovery.bossHeal`). It
    shares idle recovery's quarter-of-the-room cap, so the two together never give back more than that, it is never twice in a
-   row, and light-puzzle bosses never heal. Don't add any other timer or heal without the same treatment: off by default,
+   row, and light-puzzle bosses never heal. (3) Parents can enable “Move limit from room 13” (`dd-4a9`, off by default).
+   This is a hard limit with unlimited free retries. The last move's damage lands before retry is offered.
+   Turning the limit off lets the child continue the same board. Don't add any other timer or heal without the same treatment: off by default,
    parent-controlled, capped so a win stays reachable.
 2. **No reading needed to play.** Show information with pictures: hearts for health, plasters for
    damage, a speech bubble with an item and "x3" for a boss's weakness. Text on cards is for the
@@ -83,8 +85,11 @@ FlowPuzzle.swift      Pure rules of the "power the light" boss puzzle (paths, cu
 LightLayer.swift      SKNode that draws that puzzle (gems, glowing paths, hint trail) and turns touches into moves
 LightHint.swift       The start-card picture before a light boss: pure `LightHintPlan` (route + timing, unit tested) and
                       `LightHintView` (SwiftUI: a finger drags a line between two gems; static under Reduce Motion)
+MoveLimit.swift       Pure shared budget, enabled by dd-move-limit. Dot boards count clears and bombs against ceil(4 × hp / 9).
+                      Light bosses count drags with at least one accepted step (10 in room 16, 8 thereafter). Retry keeps the lights.
+                      The HUD shows a gold meter and a number. Settings can disable the limit even from the retry card.
 GameState.swift       @Observable state shared by SwiftUI and the scene; saved in UserDefaults
-                      (dd-level, dd-muted, dd-haptics, dd-stickers, dd-music, dd-room, dd-two, dd-monsterstyle, dd-boards-off, dd-regen, dd-bossheal)
+                      (dd-level, dd-muted, dd-haptics, dd-stickers, dd-music, dd-room, dd-two, dd-monsterstyle, dd-boards-off, dd-regen, dd-bossheal, dd-move-limit)
 RoomSave.swift        Pure save of a half-played room (grid, hp, moves, boss weakness as JSON in `dd-room`); `GameScene` writes it
                       once the board settles after a change, resumes it on launch / Play, clears it on a fresh start or a win.
                       Light-puzzle boss rooms aren't saved. Invalid or mismatched saves are ignored.
@@ -156,12 +161,11 @@ Rules (all in `FlowPuzzle`): paths never overlap; dragging onto another colour's
 going back over your trail shortens it; tapping a light clears its path; lifting a finger keeps what's drawn.
 Each pair that first connects fires one beam (`fireBeam` -> `bonk(share, beam:)`), an equal share of `maxHp`
 (`FlowPuzzle.split`, last pair takes the remainder), paid once per colour so redrawing never hurts or heals. The room
-still ends through `win()`. Idle 5 s: the next pair's lights hop and a dotted route shows. Boards are solvable by
-construction (random non-touching walks, ends become the lights); `FlowPuzzle.solve` double-checks in tests.
-Difficulty (`dd-9m1`): `FlowPuzzle.tier(forRoom:)` sets how much of the grid the hidden solution must fill (62% at room 8, 78% to
-room 16, 90% after) and asks the generator to prefer boards that "draw each shortest route in turn" can't beat
-(`isNaivelySolvable`; only for the first 250 tries, then it settles for a tight board, so generation stays about 20 ms). The old loose
-generator filled 44-70% and every board was beatable that way.
+still ends through `win()`. Idle 5 s: a pair that still has a beam to give hops and a dotted route shows.
+Difficulty (`dd-4ep`): rooms 8, 16 and 24+ each draw from ten preverified 6×6 layouts. Rotations, reflections and shuffled
+colours vary the picture. The hidden routes fill at least 62%, 78% and 90% of the board respectively. Tests replay the hints,
+check the independent solver, and try all colour orders including tied shortest paths. These checks measure connecting all
+pairs simultaneously. Cutting a path still keeps its beam. Nonstandard grids can still use the general random-walk generator.
 The start card for these rooms (`CardView`, `LightHintPlan.applies`) shows `LightHintView` and light-puzzle wording instead of
 the dot-board text.
 To see one: launch with `-dd-level 8` (e.g. `xcrun simctl launch <udid> dev.greyhoundforty.DungeonDots -dd-level 8`).
@@ -269,7 +273,7 @@ JavaScript syntax check: extract the `<script>` block and run `node --check`.
   explicit UDID: `xcodebuild … -destination id=<udid>`, `SIM_UDID=<udid> mise run rooms`. The unit-test runner once failed to
   start on a hand-driven mini; an iPad Pro simulator ran the tests fine.
 - **The app can crash at launch in the simulator** with an `AudioUnitInitialize` RPC timeout (audio engine start-up). Relaunch.
-- **Debug launch switches:** `-dd-level N` (jump to room N), `-dd-two YES` (two players), `SIMCTL_CHILD_DD_HP=0.2` (start the
+- **Debug launch switches:** `-dd-move-limit YES` (parent challenge), `DD_LAST_MOVE=1` (one move left on an eligible board, debug only), `-dd-level N` (jump to room N), `-dd-two YES` (two players), `SIMCTL_CHILD_DD_HP=0.2` (start the
   room at 20% health, to see the damage stages), `DD_CLASSIC_ART=1` (the old flat monsters), `SIMCTL_CHILD_DD_HEAL=1.2` (with `DD_HP=0.2`: heal a tenth every 1.2 s, debug builds only), `-dd-settings YES` (open parent settings at launch, debug builds only), `-dd-book YES` (open the sticker book at launch, debug builds only), `DD_TEST_BOARD='{json}'` (UI tests: write that board into Documents/Rooms; a normal launch removes it again),
   `-dd-boards-off "(heart.json,crown.json)"` (switch boards off), `DD_PLAY=1` (skip the start card and play at once, debug only), `SIMCTL_CHILD_DD_TRICK=scramble|heal|signature` (forces the boss's every roll to that trick, so it shows its warning cue 1 s into play and takes one forced turn at 6 s, debug builds only; `heal` also needs `-dd-bossheal YES` and a hurt boss, e.g. `DD_HP=0.5` with `-dd-level 12`), `-dd-bossheal YES` / `-dd-regen YES` (turn on the boss-heal / idle-heal setting; unlike the debug-only ones it also works in a release build, since it is just the saved setting). Example:
   `SIMCTL_CHILD_DD_HP=0.2 xcrun simctl launch <udid> dev.greyhoundforty.DungeonDots -dd-level 12`.
